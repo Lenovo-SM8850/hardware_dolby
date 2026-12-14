@@ -71,18 +71,14 @@ class DolbyNotificationListener : NotificationListenerService() {
     }
 
     private fun startAppProfileMonitoringIfEnabled() {
-        val prefs = getSharedPreferences("dolby_prefs", MODE_PRIVATE)
-        val isEnabled = prefs.getBoolean("app_profile_monitoring_enabled", false)
-        if (isEnabled) {
+        if (AppProfileManager.isMonitoringEnabled(this)) {
             DolbyConstants.dlog(TAG, "Starting app profile monitoring")
             AppProfileMonitorService.startMonitoring(this)
         }
     }
 
     private fun handlePackageChange(packageName: String) {
-        val prefs = getSharedPreferences("dolby_prefs", MODE_PRIVATE)
-        val isMonitoringEnabled = prefs.getBoolean("app_profile_monitoring_enabled", false)
-        if (!isMonitoringEnabled) return
+        if (!AppProfileManager.isMonitoringEnabled(this)) return
         try {
             val assignedProfile = appProfileManager.getAppProfile(packageName)
             if (assignedProfile >= 0) {

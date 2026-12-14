@@ -13,4 +13,8 @@
     <!-- Whether volume leveler is supported -->
     <bool name="dolby_volume_leveler_supported">true</bool>
 
+    <!-- Apps that get a Dolby profile until the user changes it, as package:profileId
+         (0 Dynamic, 1 Movie, 2 Music, 3 Voice, 8 Game). -->
+    <string-array name="config_defaultAppProfiles" translatable="false" />
+
 </resources>
