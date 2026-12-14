@@ -23,7 +23,10 @@ import kotlinx.coroutines.flow.asStateFlow
 class DolbyRepository(private val context: Context) : AutoCloseable {
 
     private val audioManager = context.getSystemService(AudioManager::class.java)
-    private var dolbyEffect = createDolbyEffect()
+    // Held by DolbyEffectHolder and shared process-wide. It is read on every use because
+    // the holder replaces the handle when it loses control or goes dead.
+    private val dolbyEffect: DolbyAudioEffect
+        get() = DolbyEffectHolder.current()
     
     private val defaultPrefs = context.getSharedPreferences("dolby_prefs", Context.MODE_PRIVATE)
     private val presetsPrefs = context.getSharedPreferences(DolbyConstants.PREF_FILE_PRESETS, Context.MODE_PRIVATE)
@@ -42,32 +45,53 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
     private var cachedPresets: List<EqualizerPreset>? = null
     private val presetCacheLock = Any()
 
-    private fun createDolbyEffect(): DolbyAudioEffect {
-        return try {
-            DolbyAudioEffect(EFFECT_PRIORITY, audioSession = 0)
+    init {
+        try {
+            DolbyEffectHolder.acquire()
         } catch (e: Exception) {
             DolbyConstants.dlog(TAG, "Failed to create Dolby effect: ${e.message}")
             throw e
         }
     }
 
-    private fun checkEffect() {
+    /** True while the shared handle controls the effect and still answers. */
+    private fun isEffectUsable(effect: DolbyAudioEffect): Boolean {
+        return runCatching {
+            if (!effect.hasControl()) return@runCatching false
+            // The read probes for a dead handle, e.g. after the output thread was destroyed.
+            effect.dsOn
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun checkEffect(): Boolean {
         if (isReleased) {
             DolbyConstants.dlog(TAG, "Repository released, skipping effect check")
-            return
+            return false
         }
         
-        try {
-            if (!dolbyEffect.hasControl()) {
+        return try {
+            val effect = runCatching { dolbyEffect }.getOrNull()
+            if (effect == null || !isEffectUsable(effect)) {
                 DolbyConstants.dlog(TAG, "Lost audio effect control, recreating")
-                dolbyEffect.release()
-                dolbyEffect = createDolbyEffect()
-                dolbyEffect.dsOn = defaultPrefs.getBoolean(DolbyConstants.PREF_ENABLE, false)
-                restoreSavedProfileIfNeeded()
+                val fresh = if (effect != null) DolbyEffectHolder.recreate(effect) else dolbyEffect
+                if (!fresh.hasControl()) return false
             }
+            // A recreated handle starts from defaults: write the saved state back once.
+            val restored = synchronized(stateLock) {
+                DolbyEffectHolder.restoreIfPending { restoreSavedState() }
+            }
+            if (!restored) return false
+            dolbyEffect.hasControl()
         } catch (e: Exception) {
             DolbyConstants.dlog(TAG, "Error checking effect: ${e.message}")
+            false
         }
+    }
+
+    private fun restoreSavedState(): Boolean {
+        dolbyEffect.dsOn = defaultPrefs.getBoolean(DolbyConstants.PREF_ENABLE, false)
+        return restoreSavedProfileIfNeeded()
     }
 
     private fun readSavedProfile(): Int? {
@@ -75,17 +99,16 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
             ?.toIntOrNull()
     }
 
-    private fun restoreSavedProfileIfNeeded() {
-        val savedProfile = readSavedProfile() ?: return
+    private fun restoreSavedProfileIfNeeded(): Boolean {
+        val savedProfile = readSavedProfile() ?: return true
         if (dolbyEffect.profile != savedProfile) {
             dolbyEffect.profile = savedProfile
         }
-        restoreProfilePreset(savedProfile)
-        applyProfileSettings(savedProfile)
+        return restoreProfilePreset(savedProfile) && applyProfileSettings(savedProfile)
     }
 
-    private fun applyProfileSettings(profile: Int) {
-        try {
+    private fun applyProfileSettings(profile: Int): Boolean {
+        return try {
             val prefs = getProfilePrefs(profile)
 
             if (prefs.contains(DolbyConstants.PREF_IEQ)) {
@@ -129,35 +152,35 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
             }
 
             DolbyConstants.dlog(TAG, "Successfully restored saved overrides for profile $profile")
+            true
         } catch (e: Exception) {
             DolbyConstants.dlog(TAG, "Failed to restore profile settings: ${e.message}")
+            false
         }
     }
 
-    fun applySavedState() {
-        if (isReleased) return
-        checkEffect()
-        try {
+    fun applySavedState(): Boolean = synchronized(stateLock) {
+        if (!checkEffect()) return false
+        return try {
             applySavedStateInternal()
-        } catch (e: RuntimeException) {
-            // The effect may reject parameters if control was lost; recreate once.
+        } catch (e: Exception) {
+            // The effect may reject parameters if control was lost, and after an audioserver
+            // restart the old one can still report control; recreate once.
             Log.w(TAG, "Failed to apply saved state, recreating effect: ${e.message}")
             try {
-                dolbyEffect.release()
-                dolbyEffect = createDolbyEffect()
+                DolbyEffectHolder.recreate(dolbyEffect)
                 applySavedStateInternal()
-            } catch (e: RuntimeException) {
-                Log.e(TAG, "Failed to apply saved state: ${e.message}")
+            } catch (e2: Exception) {
+                Log.e(TAG, "Failed to apply saved state: ${e2.message}")
+                false
             }
         }
     }
 
-    private fun applySavedStateInternal() {
+    private fun applySavedStateInternal(): Boolean {
         val enabled = defaultPrefs.getBoolean(DolbyConstants.PREF_ENABLE, false)
         dolbyEffect.dsOn = enabled
-        if (enabled) {
-            restoreSavedProfileIfNeeded()
-        }
+        return !enabled || restoreSavedProfileIfNeeded()
     }
 
     private fun checkIsOnSpeaker(): Boolean {
@@ -189,9 +212,11 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         if (isReleased) return
 
         try {
-            checkEffect()
-            dolbyEffect.dsOn = enabled
-            defaultPrefs.edit().putBoolean(DolbyConstants.PREF_ENABLE, enabled).apply()
+            synchronized(stateLock) {
+                checkEffect()
+                dolbyEffect.dsOn = enabled
+                defaultPrefs.edit().putBoolean(DolbyConstants.PREF_ENABLE, enabled).apply()
+            }
         } catch (e: Exception) {
             DolbyConstants.dlog(TAG, "Error setting Dolby enabled: ${e.message}")
         }
@@ -211,23 +236,25 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         if (isReleased) return
 
         try {
-            checkEffect()
-            dolbyEffect.profile = profile
-            defaultPrefs.edit().putString(DolbyConstants.PREF_PROFILE, profile.toString()).apply()
-            if (!verifyProfileSaved(profile)) {
-                DolbyConstants.dlog(TAG, "WARNING: Profile may not have been saved correctly!")
+            synchronized(stateLock) {
+                checkEffect()
+                dolbyEffect.profile = profile
+                defaultPrefs.edit().putString(DolbyConstants.PREF_PROFILE, profile.toString()).apply()
+                if (!verifyProfileSaved(profile)) {
+                    DolbyConstants.dlog(TAG, "WARNING: Profile may not have been saved correctly!")
+                }
+                restoreProfilePreset(profile)
+                applyProfileSettings(profile)
+                _currentProfile.value = profile
             }
-            restoreProfilePreset(profile)
-            applyProfileSettings(profile)
-            _currentProfile.value = profile
             DolbyConstants.dlog(TAG, "Profile set to: $profile")
         } catch (e: Exception) {
             DolbyConstants.dlog(TAG, "Error setting current profile: ${e.message}")
         }
     }
 
-    private fun restoreProfilePreset(profile: Int) {
-        try {
+    private fun restoreProfilePreset(profile: Int): Boolean {
+        return try {
             val prefs = getProfilePrefs(profile)
             val savedPresetGains = prefs.getString(DolbyConstants.PREF_PRESET, null)
             
@@ -238,8 +265,10 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
                     DolbyConstants.dlog(TAG, "Restored preset for profile $profile")
                 }
             }
+            true
         } catch (e: Exception) {
             DolbyConstants.dlog(TAG, "Failed to restore preset for profile $profile: ${e.message}")
+            false
         }
     }
 
@@ -953,7 +982,7 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
             DolbyConstants.dlog(TAG, "Releasing repository resources")
             isReleased = true
             try {
-                dolbyEffect.release()
+                DolbyEffectHolder.release()
             } catch (e: Exception) {
                 DolbyConstants.dlog(TAG, "Error releasing effect: ${e.message}")
             }
@@ -966,7 +995,10 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
 
     companion object {
         private const val TAG = "DolbyRepository"
-        private const val EFFECT_PRIORITY = 100
+
+        // Held while the effect is written and the matching preference saved, so writes from
+        // the repositories of the app, the services and the tile do not interleave.
+        private val stateLock = Any()
 
         private const val BASS_GAIN_MULTIPLIER = 1.4f
         private const val MID_GAIN_MULTIPLIER = 1.3f
@@ -1004,4 +1036,94 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
             )
         )
     }
+}
+
+/**
+ * Process-wide owner of the DAP effect on audio session 0.
+ *
+ * AudioFlinger gives control of an effect to a single handle and does not hand it over to a
+ * later handle of equal priority, so every [DolbyRepository] in the process has to share one
+ * handle. The handle is reference counted and released when the last repository closes.
+ */
+private object DolbyEffectHolder {
+
+    private const val TAG = "DolbyEffectHolder"
+    private const val EFFECT_PRIORITY = 100
+
+    private val lock = Any()
+    private var effect: DolbyAudioEffect? = null
+    private var refCount = 0
+    private var restorePending = false
+
+    /** Takes a reference, creating the shared effect if this is the first one. */
+    fun acquire() {
+        synchronized(lock) {
+            if (effect == null) {
+                effect = createEffect()
+                Log.i(TAG, "Created shared Dolby effect")
+            }
+            refCount++
+        }
+    }
+
+    /** Drops a reference and releases the shared effect once nobody uses it. */
+    fun release() {
+        synchronized(lock) {
+            if (refCount == 0) return
+            refCount--
+            if (refCount == 0) {
+                effect?.let { runCatching { it.release() } }
+                effect = null
+                restorePending = false
+                Log.i(TAG, "Released shared Dolby effect")
+            }
+        }
+    }
+
+    /**
+     * The shared effect. Read it on every use: [recreate] replaces it. If an earlier recreate
+     * failed to create a handle, this tries again.
+     */
+    fun current(): DolbyAudioEffect = synchronized(lock) {
+        effect ?: run {
+            if (refCount == 0) throw IllegalStateException("Dolby effect is not held")
+            createEffect().also {
+                effect = it
+                restorePending = true
+                Log.i(TAG, "Created shared Dolby effect after earlier failure")
+            }
+        }
+    }
+
+    /**
+     * Replaces [stale] with a new handle when it lost control or went dead. If another caller
+     * already replaced it, that newer handle is returned instead, so concurrent callers do not
+     * recreate twice. A new handle has to get its saved state back, see [restoreIfPending].
+     */
+    fun recreate(stale: DolbyAudioEffect): DolbyAudioEffect = synchronized(lock) {
+        val held = effect
+        if (held == null || held !== stale) return current()
+        Log.i(TAG, "Recreating shared Dolby effect")
+        runCatching { held.release() }
+        effect = null
+        // Mark it before createEffect() can throw, so a later current() restores the saved state.
+        restorePending = true
+        val fresh = createEffect()
+        effect = fresh
+        fresh
+    }
+
+    /**
+     * Runs [restore] if a recreated handle still has to get its saved state back. The pending
+     * flag is cleared only when [restore] reports success. Returns true when nothing is pending
+     * or the restore succeeded.
+     */
+    fun restoreIfPending(restore: () -> Boolean): Boolean = synchronized(lock) {
+        if (!restorePending) return true
+        val restored = restore()
+        if (restored) restorePending = false
+        restored
+    }
+
+    private fun createEffect() = DolbyAudioEffect(EFFECT_PRIORITY, audioSession = 0)
 }
