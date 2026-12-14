@@ -57,12 +57,12 @@ class DolbyNotificationListener : NotificationListenerService() {
 
     private fun initializeDolbySettings() {
         try {
-            val prefs = getSharedPreferences("dolby_prefs", MODE_PRIVATE)
-            val savedProfile = prefs.getString(DolbyConstants.PREF_PROFILE, "0")?.toIntOrNull() ?: 0
             val enabled = dolbyRepository.getSavedDolbyEnabled()
-            DolbyConstants.dlog(TAG, "Initializing Dolby - enabled: $enabled, profile: $savedProfile")
+            DolbyConstants.dlog(TAG, "Initializing Dolby - enabled: $enabled")
             if (enabled) {
-                dolbyRepository.setCurrentProfile(savedProfile)
+                if (!dolbyRepository.applySavedState()) {
+                    DolbyConstants.dlog(TAG, "Saved Dolby state was not applied")
+                }
                 dolbyRepository.setDolbyEnabled(true)
             }
         } catch (e: Exception) {
