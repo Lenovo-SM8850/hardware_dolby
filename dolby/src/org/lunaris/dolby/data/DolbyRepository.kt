@@ -89,8 +89,15 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         }
     }
 
+    fun getSavedDolbyEnabled(): Boolean {
+        return defaultPrefs.getBoolean(
+            DolbyConstants.PREF_ENABLE,
+            context.resources.getBoolean(R.bool.config_dolby_default_enabled)
+        )
+    }
+
     private fun restoreSavedState(): Boolean {
-        dolbyEffect.dsOn = defaultPrefs.getBoolean(DolbyConstants.PREF_ENABLE, false)
+        dolbyEffect.dsOn = getSavedDolbyEnabled()
         return restoreSavedProfileIfNeeded()
     }
 
@@ -161,7 +168,7 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
 
     fun applySavedState(): Boolean = synchronized(stateLock) {
         if (!checkEffect()) return false
-        val enabled = defaultPrefs.getBoolean(DolbyConstants.PREF_ENABLE, false)
+        val enabled = getSavedDolbyEnabled()
         val effect = try {
             dolbyEffect
         } catch (e: Exception) {
