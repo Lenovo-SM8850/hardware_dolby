@@ -11,6 +11,7 @@ import android.app.Service
 import android.app.TaskStackListener
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.media.AudioAttributes
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
@@ -48,12 +49,36 @@ class AppProfileMonitorService : Service() {
 
     private val deviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<AudioDeviceInfo>) {
-            // Evaluations are skipped without headphones in headphone-only mode, so catch up.
+            onOutputDevicesChanged()
+        }
+
+        override fun onAudioDevicesRemoved(removedDevices: Array<AudioDeviceInfo>) {
+            onOutputDevicesChanged()
+        }
+
+        // In headphone-only mode, connecting headphones applies an app profile and disconnecting
+        // them restores the original one.
+        private fun onOutputDevicesChanged() {
             if (!isMonitoring) return
             val prefs = getSharedPreferences("dolby_prefs", Context.MODE_PRIVATE)
             if (prefs.getBoolean("app_profile_headphone_only", false)) {
                 scheduleEvaluation()
             }
+        }
+    }
+
+    // Held here, as preferences keep their listeners only weakly.
+    private val appProfilesListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        // An app added, removed or given another profile can change the target.
+        if (isMonitoring) {
+            scheduleEvaluation()
+        }
+    }
+
+    private val headphoneOnlyListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        // Filtered by key: the evaluation writes other keys of this file itself.
+        if (isMonitoring && key == "app_profile_headphone_only") {
+            scheduleEvaluation()
         }
     }
 
@@ -202,6 +227,10 @@ class AppProfileMonitorService : Service() {
             audioManager.registerAudioPlaybackCallback(playbackCallback, switchHandler)
             audioManager.registerAudioDeviceCallback(deviceCallback, switchHandler)
             audioManager.addOnModeChangedListener(mainExecutor, modeChangedListener)
+            getSharedPreferences("app_profiles", Context.MODE_PRIVATE)
+                .registerOnSharedPreferenceChangeListener(appProfilesListener)
+            getSharedPreferences("dolby_prefs", Context.MODE_PRIVATE)
+                .registerOnSharedPreferenceChangeListener(headphoneOnlyListener)
             playbackCallbackRegistered = true
             true
         } catch (e: Exception) {
@@ -216,6 +245,10 @@ class AppProfileMonitorService : Service() {
         runCatching { audioManager.unregisterAudioPlaybackCallback(playbackCallback) }
         runCatching { audioManager.unregisterAudioDeviceCallback(deviceCallback) }
         runCatching { audioManager.removeOnModeChangedListener(modeChangedListener) }
+        getSharedPreferences("app_profiles", Context.MODE_PRIVATE)
+            .unregisterOnSharedPreferenceChangeListener(appProfilesListener)
+        getSharedPreferences("dolby_prefs", Context.MODE_PRIVATE)
+            .unregisterOnSharedPreferenceChangeListener(headphoneOnlyListener)
         playbackCallbackRegistered = false
     }
 
@@ -358,7 +391,8 @@ class AppProfileMonitorService : Service() {
         val prefs = getSharedPreferences("dolby_prefs", Context.MODE_PRIVATE)
         val headphoneOnlyMode = prefs.getBoolean("app_profile_headphone_only", false)
 
-        if (headphoneOnlyMode && !isHeadphoneConnected()) {
+        // Without headphones, only an applied app profile is left to restore.
+        if (headphoneOnlyMode && !isHeadphoneConnected() && appliedProfile < 0) {
             DolbyConstants.dlog(TAG, "Headphone-only mode enabled but no headphones connected, skipping profile switch")
             return
         }
@@ -369,13 +403,19 @@ class AppProfileMonitorService : Service() {
             pendingSwitchRunnable = Runnable {
                 synchronized(this) {
                     try {
-                        if (headphoneOnlyMode && !isHeadphoneConnected()) {
-                            DolbyConstants.dlog(TAG, "Headphones disconnected, aborting profile switch")
+                        if (isInCall()) {
+                            DolbyConstants.dlog(TAG, "Call in progress, leaving the profile unchanged")
                             return@Runnable
                         }
 
-                        if (isInCall()) {
-                            DolbyConstants.dlog(TAG, "Call in progress, leaving the profile unchanged")
+                        // Read again: the mode can be turned on while a switch is pending.
+                        if (prefs.getBoolean("app_profile_headphone_only", false) && !isHeadphoneConnected()) {
+                            if (appliedProfile < 0) {
+                                DolbyConstants.dlog(TAG, "Headphones disconnected, aborting profile switch")
+                            } else {
+                                DolbyConstants.dlog(TAG, "Headphones disconnected, restoring the original profile")
+                                restoreOriginalProfile()
+                            }
                             return@Runnable
                         }
 
