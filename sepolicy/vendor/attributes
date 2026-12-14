@@ -1,6 +1,0 @@
-attribute hal_aidl_dms;
-attribute hal_aidl_dms_client;
-attribute hal_aidl_dms_server;
-attribute hal_dvs;
-attribute hal_dvs_client;
-attribute hal_dvs_server;
