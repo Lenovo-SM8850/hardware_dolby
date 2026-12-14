@@ -45,12 +45,14 @@ class DolbyAudioEffect(priority: Int, audioSession: Int) : AudioEffect(
         }
     }
 
-    fun resetProfileSpecificSettings(profile: Int = this.profile) {
+    fun resetProfileSpecificSettings(profile: Int = this.profile): Boolean {
         DolbyConstants.dlog(TAG, "resetProfileSpecificSettings: profile=$profile")
-        try {
+        return try {
             setIntParam(EFFECT_PARAM_RESET_PROFILE_SETTINGS, profile)
+            true
         } catch (e: RuntimeException) {
             DolbyConstants.dlog(TAG, "resetProfileSpecificSettings failed: ${e.message}")
+            false
         }
     }
 
