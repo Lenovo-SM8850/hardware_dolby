@@ -11,11 +11,15 @@ import android.app.Service
 import android.app.TaskStackListener
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import org.lunaris.dolby.DolbyConstants
 import org.lunaris.dolby.R
@@ -36,6 +40,39 @@ class AppProfileMonitorService : Service() {
     private var pendingSwitchRunnable: Runnable? = null
     private var hasOriginalProfile = false
     private var lastProfileChangeTime: Long = 0
+    private val playbackStartTimes = HashMap<Int, Long>()
+    private var playbackCallbackRegistered = false
+    private var appliedPackage: String? = null
+    private var appliedProfile = -1
+
+    private val deviceCallback = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(addedDevices: Array<AudioDeviceInfo>) {
+            // Evaluations are skipped without headphones in headphone-only mode, so catch up.
+            if (!isMonitoring) return
+            val prefs = getSharedPreferences("dolby_prefs", Context.MODE_PRIVATE)
+            if (prefs.getBoolean("app_profile_headphone_only", false)) {
+                scheduleEvaluation()
+            }
+        }
+    }
+
+    private val modeChangedListener = AudioManager.OnModeChangedListener { _ ->
+        // A call ends without a playback change, so catch up on the mode change.
+        if (isMonitoring) {
+            scheduleEvaluation()
+        }
+    }
+
+    private val playbackCallback = object : AudioManager.AudioPlaybackCallback() {
+        override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>?) {
+            if (!isMonitoring) return
+            val before = HashSet(playbackStartTimes.keys)
+            updatePlayback(configs.orEmpty())
+            if (before != playbackStartTimes.keys) {
+                scheduleEvaluation()
+            }
+        }
+    }
 
     private val taskStackListener = object : TaskStackListener() {
         override fun onTaskMovedToFront(taskInfo: ActivityManager.RunningTaskInfo) {
@@ -101,6 +138,40 @@ class AppProfileMonitorService : Service() {
                 Log.e(TAG, "Failed to register TaskStackListener", e)
             }
         }
+        // Outside the check above, so a later start retries callbacks that failed to register.
+        if (isMonitoring && !playbackCallbackRegistered && registerPlaybackCallbacks()) {
+            try {
+                updatePlayback(audioManager.activePlaybackConfigurations)
+                if (playbackStartTimes.isNotEmpty()) {
+                    scheduleEvaluation()
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to read active playback", e)
+            }
+        }
+    }
+
+    /** Registers all callbacks, or none of them if one fails. */
+    private fun registerPlaybackCallbacks(): Boolean {
+        return try {
+            audioManager.registerAudioPlaybackCallback(playbackCallback, switchHandler)
+            audioManager.registerAudioDeviceCallback(deviceCallback, switchHandler)
+            audioManager.addOnModeChangedListener(mainExecutor, modeChangedListener)
+            playbackCallbackRegistered = true
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to register playback callbacks", e)
+            unregisterPlaybackCallbacks()
+            false
+        }
+    }
+
+    private fun unregisterPlaybackCallbacks() {
+        // One by one: after a failed registration, some of them are not registered.
+        runCatching { audioManager.unregisterAudioPlaybackCallback(playbackCallback) }
+        runCatching { audioManager.unregisterAudioDeviceCallback(deviceCallback) }
+        runCatching { audioManager.removeOnModeChangedListener(modeChangedListener) }
+        playbackCallbackRegistered = false
     }
 
     private fun stopMonitoring() {
@@ -114,6 +185,13 @@ class AppProfileMonitorService : Service() {
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to unregister TaskStackListener", e)
             }
+
+            if (playbackCallbackRegistered) {
+                unregisterPlaybackCallbacks()
+            }
+            playbackStartTimes.clear()
+            appliedPackage = null
+            appliedProfile = -1
 
             synchronized(this) {
                 pendingSwitchRunnable?.let { switchHandler.removeCallbacks(it) }
@@ -157,6 +235,16 @@ class AppProfileMonitorService : Service() {
         }
     }
 
+    private fun isInCall(): Boolean {
+        return when (audioManager.mode) {
+            AudioManager.MODE_IN_CALL,
+            AudioManager.MODE_IN_COMMUNICATION,
+            AudioManager.MODE_RINGTONE,
+            AudioManager.MODE_CALL_SCREENING -> true
+            else -> false
+        }
+    }
+
     private fun checkCurrentTopApp() {
         if (!isMonitoring) return
         val pkg = getForegroundPackage() ?: return
@@ -166,14 +254,8 @@ class AppProfileMonitorService : Service() {
     private fun handleForegroundPackage(packageName: String) {
         if (!isMonitoring) return
         try {
-            val prefs = getSharedPreferences("dolby_prefs", Context.MODE_PRIVATE)
-            val headphoneOnlyMode = prefs.getBoolean("app_profile_headphone_only", false)
-
-            if (headphoneOnlyMode && !isHeadphoneConnected()) {
-                DolbyConstants.dlog(TAG, "Headphone-only mode enabled but no headphones connected, skipping profile switch")
-                return
-            }
-
+            // Track the foreground app even without headphones; scheduleEvaluation() applies the
+            // headphone-only condition.
             val previousPackage = lastPackageName.getAndSet(packageName)
             if (packageName == previousPackage) {
                 return
@@ -181,62 +263,146 @@ class AppProfileMonitorService : Service() {
             
             DolbyConstants.dlog(TAG, "Foreground app changed: $previousPackage -> $packageName")
             
-            synchronized(this) {
-                pendingSwitchRunnable?.let { switchHandler.removeCallbacks(it) }
-                
-                pendingSwitchRunnable = Runnable {
-                    synchronized(this) {
-                        try {
-                            if (headphoneOnlyMode && !isHeadphoneConnected()) {
-                                DolbyConstants.dlog(TAG, "Headphones disconnected, aborting profile switch")
-                                return@Runnable
-                            }
-                            
-                            val assignedProfile = appProfileManager.getAppProfile(packageName)
-                            val showToasts = prefs.getBoolean("app_profile_show_toasts", true)
-                            
-                            if (assignedProfile >= 0) {
-                                DolbyConstants.dlog(TAG, "Switching to profile $assignedProfile for $packageName")
-                                lastProfileChangeTime = System.currentTimeMillis()
-                                dolbyRepository.setCurrentProfile(assignedProfile)
-                                DolbyConstants.dlog(TAG, "App profile active - original profile remains: $originalProfile")
-                                
-                                if (showToasts) {
-                                    val profileName = getProfileName(assignedProfile)
-                                    val appName = getAppName(packageName)
-                                    ToastHelper.showToast(
-                                        this@AppProfileMonitorService,
-                                        getString(R.string.app_profile_switch_toast, profileName, appName)
-                                    )
-                                }
-                            } else {
-                                if (hasOriginalProfile && originalProfile >= 0) {
-                                    val currentProfile = prefs.getString(DolbyConstants.PREF_PROFILE, "0")?.toIntOrNull() ?: 0
-                                    
-                                    if (currentProfile != originalProfile) {
-                                        DolbyConstants.dlog(TAG, "Restoring original profile $originalProfile for $packageName (current: $currentProfile)")
-                                        lastProfileChangeTime = System.currentTimeMillis()
-                                        dolbyRepository.setCurrentProfile(originalProfile)
-                                    } else {
-                                        DolbyConstants.dlog(TAG, "Already on original profile $originalProfile, no change needed")
-                                    }
-                                } else {
-                                    DolbyConstants.dlog(TAG, "No original profile to restore (hasOriginal=$hasOriginalProfile, profile=$originalProfile)")
-                                }
-                            }
-                        } catch (e: Exception) {
-                            Log.e(TAG, "Error switching profile", e)
-                        } finally {
-                            pendingSwitchRunnable = null
-                        }
-                    }
-                }
-                
-                switchHandler.postDelayed(pendingSwitchRunnable!!, SWITCH_DELAY)
-            }
-            
+            scheduleEvaluation()
+
         } catch (e: Exception) {
             Log.e(TAG, "Error checking foreground app", e)
+        }
+    }
+
+    private fun updatePlayback(configs: List<AudioPlaybackConfiguration>) {
+        val now = SystemClock.elapsedRealtime()
+        val activeUids = HashSet<Int>()
+        for (config in configs) {
+            if (!config.isActive) continue
+            val usage = config.audioAttributes.usage
+            if (usage != AudioAttributes.USAGE_MEDIA &&
+                usage != AudioAttributes.USAGE_GAME &&
+                usage != AudioAttributes.USAGE_UNKNOWN) continue
+            val uid = config.clientUid
+            if (uid < 0) {
+                Log.w(TAG, "Playback client uid unavailable, MODIFY_AUDIO_ROUTING missing?")
+                continue
+            }
+            activeUids.add(uid)
+        }
+        playbackStartTimes.keys.retainAll(activeUids)
+        for (uid in activeUids) {
+            if (!playbackStartTimes.containsKey(uid)) playbackStartTimes[uid] = now
+        }
+    }
+
+    /**
+     * The package whose profile should apply: an app with an assigned profile that is playing audio
+     * (the foreground one, else the one that started playing last), otherwise the foreground app
+     * if it has an assigned profile, otherwise none.
+     */
+    private fun resolveTargetPackage(): String? {
+        val foreground = lastPackageName.get()
+        var playing: String? = null
+        var playingSince = Long.MIN_VALUE
+        for ((uid, startTime) in playbackStartTimes) {
+            val packages = packageManager.getPackagesForUid(uid) ?: continue
+            for (candidate in packages) {
+                if (appProfileManager.getAppProfile(candidate) < 0) continue
+                if (candidate == foreground) return candidate
+                // Equal start times (players found at startup) fall back to package name order.
+                if (startTime > playingSince ||
+                    (startTime == playingSince && candidate < playing!!)) {
+                    playing = candidate
+                    playingSince = startTime
+                }
+            }
+        }
+        if (playing != null) return playing
+        if (foreground != null && appProfileManager.getAppProfile(foreground) >= 0) return foreground
+        return null
+    }
+
+    private fun scheduleEvaluation() {
+        val prefs = getSharedPreferences("dolby_prefs", Context.MODE_PRIVATE)
+        val headphoneOnlyMode = prefs.getBoolean("app_profile_headphone_only", false)
+
+        if (headphoneOnlyMode && !isHeadphoneConnected()) {
+            DolbyConstants.dlog(TAG, "Headphone-only mode enabled but no headphones connected, skipping profile switch")
+            return
+        }
+
+        synchronized(this) {
+            pendingSwitchRunnable?.let { switchHandler.removeCallbacks(it) }
+
+            pendingSwitchRunnable = Runnable {
+                synchronized(this) {
+                    try {
+                        if (headphoneOnlyMode && !isHeadphoneConnected()) {
+                            DolbyConstants.dlog(TAG, "Headphones disconnected, aborting profile switch")
+                            return@Runnable
+                        }
+
+                        if (isInCall()) {
+                            DolbyConstants.dlog(TAG, "Call in progress, leaving the profile unchanged")
+                            return@Runnable
+                        }
+
+                        val packageName = resolveTargetPackage()
+                        val assignedProfile = if (packageName != null) appProfileManager.getAppProfile(packageName) else -1
+                        val currentProfile = prefs.getString(DolbyConstants.PREF_PROFILE, "0")?.toIntOrNull() ?: 0
+
+                        if (packageName != null && assignedProfile >= 0) {
+                            if (packageName == appliedPackage && currentProfile == assignedProfile) {
+                                DolbyConstants.dlog(TAG, "Profile $assignedProfile for $packageName already active")
+                                return@Runnable
+                            }
+
+                            val showToasts = prefs.getBoolean("app_profile_show_toasts", true)
+                            val packageChanged = packageName != appliedPackage
+                            DolbyConstants.dlog(TAG, "Switching to profile $assignedProfile for $packageName")
+                            lastProfileChangeTime = System.currentTimeMillis()
+                            appliedPackage = packageName
+                            appliedProfile = assignedProfile
+                            dolbyRepository.setCurrentProfile(assignedProfile)
+                            DolbyConstants.dlog(TAG, "App profile active - original profile remains: $originalProfile")
+
+                            if (showToasts && packageChanged) {
+                                val profileName = getProfileName(assignedProfile)
+                                val appName = getAppName(packageName)
+                                ToastHelper.showToast(
+                                    this@AppProfileMonitorService,
+                                    getString(R.string.app_profile_switch_toast, profileName, appName)
+                                )
+                            }
+                        } else {
+                            if (appliedPackage == null) {
+                                DolbyConstants.dlog(TAG, "No app profile in use, nothing to restore")
+                                return@Runnable
+                            }
+                            val applied = appliedProfile
+                            appliedPackage = null
+                            appliedProfile = -1
+                            if (currentProfile != applied) {
+                                // The profile was changed after the app profile was applied.
+                                DolbyConstants.dlog(TAG, "Profile $currentProfile replaced app profile $applied, not restoring")
+                            } else if (hasOriginalProfile && originalProfile >= 0) {
+                                if (currentProfile != originalProfile) {
+                                    DolbyConstants.dlog(TAG, "Restoring original profile $originalProfile (current: $currentProfile)")
+                                    lastProfileChangeTime = System.currentTimeMillis()
+                                    dolbyRepository.setCurrentProfile(originalProfile)
+                                } else {
+                                    DolbyConstants.dlog(TAG, "Already on original profile $originalProfile, no change needed")
+                                }
+                            } else {
+                                DolbyConstants.dlog(TAG, "No original profile to restore (hasOriginal=$hasOriginalProfile, profile=$originalProfile)")
+                            }
+                        }
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Error switching profile", e)
+                    } finally {
+                        pendingSwitchRunnable = null
+                    }
+                }
+            }
+
+            switchHandler.postDelayed(pendingSwitchRunnable!!, SWITCH_DELAY)
         }
     }
 
