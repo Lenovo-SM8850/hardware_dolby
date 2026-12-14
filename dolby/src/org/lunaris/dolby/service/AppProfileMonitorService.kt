@@ -66,8 +66,7 @@ class AppProfileMonitorService : Service() {
                 stopSelf(startId)
             }
             else -> {
-                val prefs = getSharedPreferences("dolby_prefs", Context.MODE_PRIVATE)
-                if (prefs.getBoolean(PREF_MONITORING_ENABLED, false)) {
+                if (AppProfileManager.isMonitoringEnabled(this)) {
                     captureOriginalProfile()
                     startMonitoring()
                 } else {
@@ -292,7 +291,6 @@ class AppProfileMonitorService : Service() {
         private const val TAG = "AppProfileMonitor"
         private const val SWITCH_DELAY = 300L
 
-        private const val PREF_MONITORING_ENABLED = "app_profile_monitoring_enabled"
         private const val PREF_ORIGINAL_PROFILE = "app_profile_original_profile"
 
         const val ACTION_START_MONITORING = "org.lunaris.dolby.START_MONITORING"

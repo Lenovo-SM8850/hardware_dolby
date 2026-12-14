@@ -63,6 +63,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import org.lunaris.dolby.DolbyConstants
 import org.lunaris.dolby.R
+import org.lunaris.dolby.data.AppProfileManager
 import org.lunaris.dolby.service.AppProfileMonitorService
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -76,7 +77,7 @@ fun AppProfileSettingsCard(
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var isEnabled by remember {
-        mutableStateOf(prefs.getBoolean("app_profile_monitoring_enabled", false))
+        mutableStateOf(AppProfileManager.isMonitoringEnabled(context))
     }
     var isDeviceStateMemoryEnabled by remember {
         mutableStateOf(prefs.getBoolean(DolbyConstants.PREF_DEVICE_STATE_MEMORY, false))
@@ -92,7 +93,7 @@ fun AppProfileSettingsCard(
     DisposableEffect(lifecycleOwner, prefs) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                isEnabled = prefs.getBoolean("app_profile_monitoring_enabled", false)
+                isEnabled = AppProfileManager.isMonitoringEnabled(context)
                 isDeviceStateMemoryEnabled = prefs.getBoolean(DolbyConstants.PREF_DEVICE_STATE_MEMORY, false)
                 showToasts = prefs.getBoolean("app_profile_show_toasts", true)
                 headphoneOnlyMode = prefs.getBoolean("app_profile_headphone_only", false)
@@ -128,7 +129,7 @@ fun AppProfileSettingsCard(
                             return@ModernSettingSwitch
                         }
                         isEnabled = enabled
-                        prefs.edit().putBoolean("app_profile_monitoring_enabled", enabled).apply()
+                        prefs.edit().putBoolean(AppProfileManager.PREF_MONITORING_ENABLED, enabled).apply()
 
                         if (enabled) {
                             AppProfileMonitorService.startMonitoring(context)
@@ -225,7 +226,7 @@ fun AppProfileSettingsCard(
                     if (enabled && isEnabled) {
                         isEnabled = false
                         prefs.edit()
-                            .putBoolean("app_profile_monitoring_enabled", false)
+                            .putBoolean(AppProfileManager.PREF_MONITORING_ENABLED, false)
                             .apply()
                         AppProfileMonitorService.stopMonitoring(context)
                         android.widget.Toast.makeText(
@@ -238,6 +239,16 @@ fun AppProfileSettingsCard(
                     prefs.edit()
                         .putBoolean(DolbyConstants.PREF_DEVICE_STATE_MEMORY, enabled)
                         .apply()
+                    // Without a saved choice, switching follows device state memory.
+                    val monitoring = AppProfileManager.isMonitoringEnabled(context)
+                    if (monitoring != isEnabled) {
+                        isEnabled = monitoring
+                        if (monitoring) {
+                            AppProfileMonitorService.startMonitoring(context)
+                        } else {
+                            AppProfileMonitorService.stopMonitoring(context)
+                        }
+                    }
                 }
             )
 
