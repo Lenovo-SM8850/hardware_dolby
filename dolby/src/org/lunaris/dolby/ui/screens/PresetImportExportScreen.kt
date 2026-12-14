@@ -72,6 +72,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -143,7 +144,9 @@ fun PresetImportExportScreen(
                             showFeedback(context.getString(R.string.preset_export_success))
                         },
                         onFailure = { e ->
-                            showFeedback("${context.getString(R.string.preset_export_failed)}: ${e.message}")
+                            showFeedback(
+                                context.getString(R.string.preset_export_failed_reason, e.message.orEmpty())
+                            )
                         }
                     )
                     isLoading = false
@@ -164,12 +167,24 @@ fun PresetImportExportScreen(
                         if (error != null) {
                             showFeedback(error)
                         } else {
-                            showFeedback("Preset '${preset.name}' imported! (${preset.bandMode.displayName})")
+                            showFeedback(
+                                context.getString(
+                                    R.string.preset_import_success_named,
+                                    preset.name,
+                                    context.resources.getQuantityString(
+                                        R.plurals.dolby_band_count,
+                                        preset.bandMode.bandCount,
+                                        preset.bandMode.bandCount
+                                    )
+                                )
+                            )
                             viewModel.loadEqualizer()
                         }
                     },
                     onFailure = { e ->
-                        showFeedback("${context.getString(R.string.preset_import_failed)}: ${e.message}")
+                        showFeedback(
+                            context.getString(R.string.preset_import_failed_reason, e.message.orEmpty())
+                        )
                     }
                 )
                 isLoading = false
@@ -188,10 +203,18 @@ fun PresetImportExportScreen(
 
                 exportManager.exportMultiplePresets(presets, uri).fold(
                     onSuccess = {
-                        showFeedback("${presets.size} presets exported!")
+                        showFeedback(
+                            context.resources.getQuantityString(
+                                R.plurals.preset_batch_exported_count,
+                                presets.size,
+                                presets.size
+                            )
+                        )
                     },
                     onFailure = { e ->
-                        showFeedback("Batch export failed: ${e.message}")
+                        showFeedback(
+                            context.getString(R.string.preset_batch_export_failed_reason, e.message.orEmpty())
+                        )
                     }
                 )
                 isLoading = false
@@ -214,11 +237,19 @@ fun PresetImportExportScreen(
                                 successCount++
                             }
                         }
-                        showFeedback("Imported $successCount of ${presets.size} presets")
+                        showFeedback(
+                            context.getString(
+                                R.string.preset_batch_imported_count,
+                                successCount,
+                                presets.size
+                            )
+                        )
                         viewModel.loadEqualizer()
                     },
                     onFailure = { e ->
-                        showFeedback("Batch import failed: ${e.message}")
+                        showFeedback(
+                            context.getString(R.string.preset_batch_import_failed_reason, e.message.orEmpty())
+                        )
                     }
                 )
                 isLoading = false
@@ -375,12 +406,26 @@ fun PresetImportExportScreen(
                                                         if (error != null) {
                                                             showFeedback(error)
                                                         } else {
-                                                            showFeedback("Preset imported from clipboard! (${preset.bandMode.displayName})")
+                                                            showFeedback(
+                                                                context.getString(
+                                                                    R.string.preset_clipboard_import_success,
+                                                                    context.resources.getQuantityString(
+                                                                        R.plurals.dolby_band_count,
+                                                                        preset.bandMode.bandCount,
+                                                                        preset.bandMode.bandCount
+                                                                    )
+                                                                )
+                                                            )
                                                             viewModel.loadEqualizer()
                                                         }
                                                     },
                                                     onFailure = { e ->
-                                                        showFeedback("Clipboard import failed: ${e.message}")
+                                                        showFeedback(
+                                                            context.getString(
+                                                                R.string.preset_clipboard_import_failed_reason,
+                                                                e.message.orEmpty()
+                                                            )
+                                                        )
                                                     }
                                                 )
                                                 isLoading = false
@@ -483,10 +528,14 @@ fun PresetImportExportScreen(
                                             isLoading = true
                                             exportManager.copyPresetToClipboard(preset).fold(
                                                 onSuccess = {
-                                                    showFeedback("Preset copied to clipboard!")
+                                                    showFeedback(
+                                                        context.getString(R.string.preset_copied_clipboard)
+                                                    )
                                                 },
                                                 onFailure = { e ->
-                                                    showFeedback("Copy failed: ${e.message}")
+                                                    showFeedback(
+                                                        context.getString(R.string.preset_copy_failed_reason, e.message.orEmpty())
+                                                    )
                                                 }
                                             )
                                             isLoading = false
@@ -500,7 +549,9 @@ fun PresetImportExportScreen(
                                                     context.startActivity(intent)
                                                 },
                                                 onFailure = { e ->
-                                                    showFeedback("Share failed: ${e.message}")
+                                                    showFeedback(
+                                                        context.getString(R.string.preset_share_failed_reason, e.message.orEmpty())
+                                                    )
                                                 }
                                             )
                                             isLoading = false
@@ -636,14 +687,16 @@ fun PresetImportExportScreen(
     if (showDeleteDialog && presetToDelete != null) {
         ModernConfirmDialog(
             title = stringResource(R.string.dolby_geq_delete_preset),
-            message = "Are you sure you want to delete '${presetToDelete!!.name}'? This will remove it from your preset list and cannot be undone.",
+            message = stringResource(R.string.preset_delete_message, presetToDelete!!.name),
             icon = Icons.Rounded.Delete,
             isDestructive = true,
             onConfirm = {
                 scope.launch {
                     val name = presetToDelete!!.name
                     viewModel.deletePreset(presetToDelete!!)
-                    showFeedback("Preset '$name' deleted")
+                    showFeedback(
+                        context.getString(R.string.preset_deleted, name)
+                    )
                     viewModel.loadEqualizer()
                     showDeleteDialog = false
                     presetToDelete = null
@@ -690,7 +743,7 @@ private fun PresetExportCard(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "${preset.bandMode.displayName} · ${stringResource(R.string.dolby_eq_bands_count, preset.bandGains.size)}",
+                        text = "${pluralStringResource(R.plurals.dolby_band_count, preset.bandMode.bandCount, preset.bandMode.bandCount)} · ${stringResource(R.string.dolby_eq_bands_count, preset.bandGains.size)}",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
