@@ -11,6 +11,7 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import android.util.Log
+import org.lunaris.dolby.data.AppProfileManager
 import org.lunaris.dolby.service.AppProfileMonitorService
 import org.lunaris.dolby.service.DolbyEffectService
 import org.lunaris.dolby.service.DolbyNotificationListener
@@ -25,8 +26,7 @@ class BootCompletedReceiver : BroadcastReceiver() {
                 try {
                     DolbyEffectService.start(context)
                     
-                    val prefs = context.getSharedPreferences("dolby_prefs", Context.MODE_PRIVATE)
-                    if (prefs.getBoolean("app_profile_monitoring_enabled", false)) {
+                    if (AppProfileManager.isMonitoringEnabled(context)) {
                         AppProfileMonitorService.startMonitoring(context)
                     }
                     
