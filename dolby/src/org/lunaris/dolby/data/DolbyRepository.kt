@@ -16,6 +16,7 @@ import org.lunaris.dolby.DolbyConstants.DsParam
 import org.lunaris.dolby.R
 import org.lunaris.dolby.audio.DolbyAudioEffect
 import org.lunaris.dolby.domain.models.*
+import org.lunaris.dolby.service.DolbyEffectService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,6 +38,16 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
     private val _currentProfile = MutableStateFlow(0)
     val currentProfile: StateFlow<Int> = _currentProfile.asStateFlow()
 
+    private val _enabled = MutableStateFlow(getSavedDolbyEnabled())
+    val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
+
+    private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        when (key) {
+            DolbyConstants.PREF_ENABLE -> _enabled.value = getSavedDolbyEnabled()
+            DolbyConstants.PREF_PROFILE -> readSavedProfile()?.let { _currentProfile.value = it }
+        }
+    }
+
     val stereoWideningSupported = context.resources.getBoolean(R.bool.dolby_stereo_widening_supported)
     val volumeLevelerSupported = context.resources.getBoolean(R.bool.dolby_volume_leveler_supported)
     
@@ -48,6 +59,8 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
     init {
         try {
             DolbyEffectHolder.acquire()
+            _currentProfile.value = getCurrentProfile()
+            defaultPrefs.registerOnSharedPreferenceChangeListener(preferenceListener)
         } catch (e: Exception) {
             DolbyConstants.dlog(TAG, "Failed to create Dolby effect: ${e.message}")
             throw e
@@ -230,6 +243,12 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
                 checkEffect()
                 dolbyEffect.dsOn = enabled
                 defaultPrefs.edit().putBoolean(DolbyConstants.PREF_ENABLE, enabled).apply()
+            }
+            val deviceStateMemoryEnabled = defaultPrefs.getBoolean(DolbyConstants.PREF_DEVICE_STATE_MEMORY, false)
+            if (enabled || deviceStateMemoryEnabled) {
+                DolbyEffectService.start(context.applicationContext)
+            } else {
+                DolbyEffectService.stop(context.applicationContext)
             }
         } catch (e: Exception) {
             DolbyConstants.dlog(TAG, "Error setting Dolby enabled: ${e.message}")
@@ -988,6 +1007,7 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         if (!isReleased) {
             DolbyConstants.dlog(TAG, "Releasing repository resources")
             isReleased = true
+            defaultPrefs.unregisterOnSharedPreferenceChangeListener(preferenceListener)
             try {
                 DolbyEffectHolder.release()
             } catch (e: Exception) {

@@ -8,11 +8,19 @@ package org.lunaris.dolby.tile
 import android.content.res.Resources
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 import org.lunaris.dolby.R
 import org.lunaris.dolby.data.DolbyRepository
 
 class DolbyTileService : TileService() {
 
+    private val scope = CoroutineScope(Dispatchers.Main)
+    private var listeningJob: Job? = null
     private var repository: DolbyRepository? = null
 
     private fun getRepository(): DolbyRepository {
@@ -22,6 +30,19 @@ class DolbyTileService : TileService() {
     override fun onStartListening() {
         super.onStartListening()
         updateTile()
+        listeningJob?.cancel()
+        listeningJob = scope.launch {
+            val repo = getRepository()
+            combine(repo.enabled, repo.currentProfile) { enabled, profile ->
+                enabled to profile
+            }.collect { updateTile() }
+        }
+    }
+
+    override fun onStopListening() {
+        listeningJob?.cancel()
+        listeningJob = null
+        super.onStopListening()
     }
 
     override fun onClick() {
@@ -33,6 +54,7 @@ class DolbyTileService : TileService() {
     }
 
     override fun onDestroy() {
+        scope.cancel()
         repository?.close()
         repository = null
         super.onDestroy()
