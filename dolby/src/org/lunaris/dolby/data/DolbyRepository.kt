@@ -270,6 +270,7 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
                     DolbyConstants.dlog(TAG, "WARNING: Profile may not have been saved correctly!")
                 }
                 restoreProfilePreset(profile)
+                applyProfileSettings(profile)
                 _currentProfile.value = profile
             }
             DolbyConstants.dlog(TAG, "Profile set to: $profile")
@@ -306,6 +307,10 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
 
     private fun getProfilePrefs(profile: Int): SharedPreferences {
         return context.getSharedPreferences("profile_$profile", Context.MODE_PRIVATE)
+    }
+
+    internal fun hasProfileSetting(profile: Int, key: String): Boolean {
+        return getProfilePrefs(profile).contains(key)
     }
 
     fun getBandMode(): BandMode {
@@ -607,9 +612,7 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         val p = getProfilePrefs(profile)
         if (p.contains(DolbyConstants.PREF_STEREO_WIDENING)) return p.getInt(DolbyConstants.PREF_STEREO_WIDENING, 32)
         return try {
-            val amount = dolbyEffect.getDapParameterInt(DsParam.STEREO_WIDENING_AMOUNT, profile)
-            p.edit().putInt(DolbyConstants.PREF_STEREO_WIDENING, amount).apply()
-            amount
+            dolbyEffect.getDapParameterInt(DsParam.STEREO_WIDENING_AMOUNT, profile)
         } catch (e: Exception) {
             DolbyConstants.dlog(TAG, "Error getting stereo widening: ${e.message}")
             32
@@ -835,11 +838,25 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         if (isReleased) return
         
         try {
-            checkEffect()
-            dolbyEffect.resetProfileSpecificSettings(profile)
-            context.deleteSharedPreferences("profile_$profile")
+            if (!resetProfileOverrides(profile)) return
+            DeviceStateManager(context).clearSnapshotsForProfile(profile)
         } catch (e: Exception) {
             DolbyConstants.dlog(TAG, "Error resetting profile: ${e.message}")
+        }
+    }
+
+    /**
+     * Returns [profile] to the vendor values and drops its saved overrides; device snapshots stay.
+     * The overrides are kept and false is returned when the effect did not reset the profile.
+     */
+    internal fun resetProfileOverrides(profile: Int): Boolean {
+        if (isReleased) return false
+
+        return synchronized(stateLock) {
+            checkEffect()
+            if (!dolbyEffect.resetProfileSpecificSettings(profile)) return@synchronized false
+            context.deleteSharedPreferences("profile_$profile")
+            true
         }
     }
 
