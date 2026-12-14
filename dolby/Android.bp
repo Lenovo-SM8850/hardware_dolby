@@ -18,6 +18,7 @@ android_app {
 
     overrides: ["MusicFX", "AudioFX"],
     static_libs: [
+        "//hardware/lenovo:DolbyVisionLib",
         "androidx.activity_activity-compose",
         "androidx.compose.animation_animation",
         "androidx.compose.foundation_foundation",
