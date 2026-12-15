@@ -26,6 +26,18 @@
         <item>6</item>
     </string-array>
 
+    <!-- Icon of each dolby_profile_entries item: dynamic, movie, music, game, voice, work or casual.
+         Any other name shows a heart. -->
+    <string-array name="dolby_profile_icons" translatable="false">
+        <item>dynamic</item>
+        <item>movie</item>
+        <item>music</item>
+        <item>game</item>
+        <item>work</item>
+        <item>casual</item>
+        <item>mood</item>
+    </string-array>
+
     <string-array name="dolby_preset_entries" translatable="false">
         <item>@string/dolby_preset_default</item>
         <item>@string/dolby_preset_rock</item>
