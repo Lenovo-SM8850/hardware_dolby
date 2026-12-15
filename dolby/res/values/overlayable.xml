@@ -5,6 +5,7 @@
         <policy type="vendor|product|signature">
             <item type="array" name="dolby_profile_entries" />
             <item type="array" name="dolby_profile_values" />
+            <item type="array" name="dolby_profile_icons" />
             <item type="array" name="config_defaultAppProfiles" />
             <item type="bool" name="config_dolby_default_enabled" />
             <item type="integer" name="config_playbackColorMode" />
