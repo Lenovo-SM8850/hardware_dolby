@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Work
 import androidx.compose.material3.Icon
@@ -150,14 +151,20 @@ fun ProfileSelector(
     }
 }
 
-fun profileIconFor(profileValue: Int): ImageVector = when (profileValue) {
-    0 -> Icons.Rounded.AutoAwesome
-    1 -> Icons.Rounded.Movie
-    2 -> Icons.Rounded.MusicNote
-    3 -> Icons.Rounded.SportsEsports
-    4 -> Icons.Rounded.Work
-    5 -> Icons.Rounded.Coffee
-    else -> Icons.Rounded.Favorite
+@Composable
+fun profileIconFor(profileValue: Int): ImageVector {
+    val values = stringArrayResource(R.array.dolby_profile_values)
+    val icons = stringArrayResource(R.array.dolby_profile_icons)
+    return when (icons.getOrNull(values.indexOf(profileValue.toString()))) {
+        "dynamic" -> Icons.Rounded.AutoAwesome
+        "movie" -> Icons.Rounded.Movie
+        "music" -> Icons.Rounded.MusicNote
+        "game" -> Icons.Rounded.SportsEsports
+        "voice" -> Icons.Rounded.RecordVoiceOver
+        "work" -> Icons.Rounded.Work
+        "casual" -> Icons.Rounded.Coffee
+        else -> Icons.Rounded.Favorite
+    }
 }
 
 @Composable
