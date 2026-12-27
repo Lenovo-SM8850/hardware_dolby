@@ -118,9 +118,41 @@ class DeviceStateManager(private val context: Context) {
             editor.putString(KEY_EQ_GAINS, gains.joinToString(",") { it.gain.toString() })
         }
 
-        editor.apply()
+        // Written at once, as getAllDeviceKeys() lists the files.
+        editor.commit()
         DolbyConstants.dlog(TAG,
             "Snapshot saved for device=$deviceKey profile=$profile v=$SNAPSHOT_VERSION")
+    }
+
+    /**
+     * What [saveSnapshot] would save for the device in use, but from the saved settings instead of
+     * the effect. [overrides] are the preferences of [profile], the active one.
+     */
+    internal fun snapshotOf(enabled: Boolean, profile: Int, overrides: Map<String, Any>): Map<String, Any> {
+        val snapshot = LinkedHashMap<String, Any>()
+        snapshot[KEY_VERSION] = SNAPSHOT_VERSION
+        snapshot[KEY_DOLBY_ENABLED] = enabled
+        snapshot[KEY_PROFILE] = profile
+        for ((key, snapshotKey) in OVERRIDE_KEYS) {
+            overrides[key]?.let { snapshot[snapshotKey] = it }
+        }
+        (overrides[DolbyConstants.PREF_IEQ] as? String)?.toIntOrNull()?.let { snapshot[KEY_IEQ] = it }
+        (overrides[DolbyConstants.PREF_PRESET] as? String)?.let {
+            snapshot[KEY_EQ_BAND_COUNT] = it.split(",").size
+            snapshot[KEY_EQ_GAINS] = it
+        }
+        return snapshot
+    }
+
+    /** The preferences of its profile that [snapshot] stands for, the reverse of [snapshotOf]. */
+    internal fun overridesOf(snapshot: Map<String, Any>): Map<String, Any> {
+        val overrides = LinkedHashMap<String, Any>()
+        for ((key, snapshotKey) in OVERRIDE_KEYS) {
+            snapshot[snapshotKey]?.let { overrides[key] = it }
+        }
+        snapshot[KEY_IEQ]?.let { overrides[DolbyConstants.PREF_IEQ] = it.toString() }
+        snapshot[KEY_EQ_GAINS]?.let { overrides[DolbyConstants.PREF_PRESET] = it }
+        return overrides
     }
 
     fun restoreSnapshot(deviceKey: String, repository: DolbyRepository): Boolean {
@@ -257,7 +289,8 @@ class DeviceStateManager(private val context: Context) {
         } ?: return emptyList()
         return dir.listFiles()
             ?.filter { it.name.startsWith("device_state_") }
-            ?.map { it.name.removePrefix("device_state_").removeSuffix(".xml") }
+            ?.map { it.name.removePrefix("device_state_").removeSuffix(".bak").removeSuffix(".xml") }
+            ?.distinct()
             ?: emptyList()
     }
 
@@ -270,24 +303,41 @@ class DeviceStateManager(private val context: Context) {
         // Version 1 snapshots also held vendor values; they would restore as overrides.
         const val SNAPSHOT_VERSION = 2
 
-        private const val KEY_VERSION = "snapshot_version"
-        private const val KEY_DOLBY_ENABLED = "enabled"
-        private const val KEY_PROFILE = "profile"
-        private const val KEY_IEQ = "ieq"
-        private const val KEY_HP_VIRT = "hp_virt"
-        private const val KEY_SPK_VIRT = "spk_virt"
-        private const val KEY_DIALOGUE = "dialogue"
-        private const val KEY_DIALOGUE_AMT  = "dialogue_amt"
-        private const val KEY_BASS_ENABLED = "bass_enabled"
-        private const val KEY_BASS_LEVEL = "bass_level"
-        private const val KEY_BASS_CURVE = "bass_curve"
-        private const val KEY_TREBLE_ENABLED = "treble_enabled"
-        private const val KEY_TREBLE_LEVEL = "treble_level"
-        private const val KEY_MID_ENABLED = "mid_enabled"
-        private const val KEY_MID_LEVEL = "mid_level"
-        private const val KEY_VOLUME = "volume"
-        private const val KEY_STEREO = "stereo"
-        private const val KEY_EQ_BAND_COUNT = "eq_band_count"
-        private const val KEY_EQ_GAINS = "eq_gains"
+        internal const val KEY_VERSION = "snapshot_version"
+        internal const val KEY_DOLBY_ENABLED = "enabled"
+        internal const val KEY_PROFILE = "profile"
+        internal const val KEY_IEQ = "ieq"
+        internal const val KEY_HP_VIRT = "hp_virt"
+        internal const val KEY_SPK_VIRT = "spk_virt"
+        internal const val KEY_DIALOGUE = "dialogue"
+        internal const val KEY_DIALOGUE_AMT  = "dialogue_amt"
+        internal const val KEY_BASS_ENABLED = "bass_enabled"
+        internal const val KEY_BASS_LEVEL = "bass_level"
+        internal const val KEY_BASS_CURVE = "bass_curve"
+        internal const val KEY_TREBLE_ENABLED = "treble_enabled"
+        internal const val KEY_TREBLE_LEVEL = "treble_level"
+        internal const val KEY_MID_ENABLED = "mid_enabled"
+        internal const val KEY_MID_LEVEL = "mid_level"
+        internal const val KEY_VOLUME = "volume"
+        internal const val KEY_STEREO = "stereo"
+        internal const val KEY_EQ_BAND_COUNT = "eq_band_count"
+        internal const val KEY_EQ_GAINS = "eq_gains"
+
+        /** Overrides of a profile that a snapshot keeps with the same type, under another key. */
+        private val OVERRIDE_KEYS = mapOf(
+            DolbyConstants.PREF_HP_VIRTUALIZER to KEY_HP_VIRT,
+            DolbyConstants.PREF_SPK_VIRTUALIZER to KEY_SPK_VIRT,
+            DolbyConstants.PREF_DIALOGUE to KEY_DIALOGUE,
+            DolbyConstants.PREF_DIALOGUE_AMOUNT to KEY_DIALOGUE_AMT,
+            DolbyConstants.PREF_BASS to KEY_BASS_ENABLED,
+            DolbyConstants.PREF_BASS_LEVEL to KEY_BASS_LEVEL,
+            DolbyConstants.PREF_BASS_CURVE to KEY_BASS_CURVE,
+            DolbyConstants.PREF_TREBLE to KEY_TREBLE_ENABLED,
+            DolbyConstants.PREF_TREBLE_LEVEL to KEY_TREBLE_LEVEL,
+            DolbyConstants.PREF_MID to KEY_MID_ENABLED,
+            DolbyConstants.PREF_MID_LEVEL to KEY_MID_LEVEL,
+            DolbyConstants.PREF_VOLUME to KEY_VOLUME,
+            DolbyConstants.PREF_STEREO_WIDENING to KEY_STEREO
+        )
     }
 }

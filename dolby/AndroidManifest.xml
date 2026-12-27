@@ -98,6 +98,11 @@
             android:authorities="org.lunaris.dolby.summary">
         </provider>
 
+        <provider
+            android:name=".provider.DataBackupProvider"
+            android:authorities="org.lunaris.dolby.databackup"
+            android:exported="false" />
+
         <service
             android:name=".service.AppProfileMonitorService"
             android:exported="false"

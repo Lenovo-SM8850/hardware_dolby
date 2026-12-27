@@ -232,6 +232,24 @@
     <string name="preset_error_open_file">Cannot open file</string>
     <string name="preset_error_clipboard_empty">No data in clipboard</string>
 
+    <!-- Backup and restore -->
+    <string name="dolby_backup_restore">Backup and restore</string>
+    <string name="dolby_backup_restore_summary">Save all settings to a file or restore them</string>
+    <string name="dolby_backup">Back up</string>
+    <string name="dolby_restore">Restore</string>
+    <string name="dolby_restore_title">Restore settings</string>
+    <string name="dolby_restore_message">This will replace all current settings with the ones in the backup.</string>
+    <string name="dolby_backup_success">Settings backed up</string>
+    <string name="dolby_backup_failed">Backup failed</string>
+    <string name="dolby_restore_success">Settings restored</string>
+    <plurals name="dolby_restore_partial">
+        <item quantity="one">Settings restored, except %1$d unsupported item</item>
+        <item quantity="other">Settings restored, except %1$d unsupported items</item>
+    </plurals>
+    <string name="dolby_restore_failed">Restore failed</string>
+    <string name="dolby_restore_invalid_file">Not a valid Dolby Atmos settings backup</string>
+    <string name="dolby_restore_newer_version">This backup is from a newer version</string>
+
     <!-- Notification Access -->
     <string name="notification_access_required">Notification Access Required</string>
     <string name="notification_access_required_desc">Enable notification access to keep Dolby Atmos running in the background and allow automatic profile switching.</string>

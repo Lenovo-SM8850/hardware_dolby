@@ -48,6 +48,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,9 +62,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.lunaris.dolby.DolbyConstants
 import org.lunaris.dolby.R
 import org.lunaris.dolby.data.AppProfileManager
+import org.lunaris.dolby.data.SettingsBackupManager
 import org.lunaris.dolby.service.AppProfileMonitorService
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -83,20 +86,27 @@ fun AppProfileSettingsCard(
         mutableStateOf(prefs.getBoolean(DolbyConstants.PREF_DEVICE_STATE_MEMORY, false))
     }
     var showToasts by remember {
-        mutableStateOf(prefs.getBoolean("app_profile_show_toasts", true))
+        mutableStateOf(prefs.getBoolean(AppProfileManager.PREF_SHOW_TOASTS, true))
     }
     var headphoneOnlyMode by remember {
-        mutableStateOf(prefs.getBoolean("app_profile_headphone_only", false))
+        mutableStateOf(prefs.getBoolean(AppProfileManager.PREF_HEADPHONE_ONLY, false))
     }
     var showPermissionDialog by remember { mutableStateOf(false) }
+
+    fun loadSettings() {
+        isEnabled = AppProfileManager.isMonitoringEnabled(context)
+        isDeviceStateMemoryEnabled = prefs.getBoolean(DolbyConstants.PREF_DEVICE_STATE_MEMORY, false)
+        showToasts = prefs.getBoolean(AppProfileManager.PREF_SHOW_TOASTS, true)
+        headphoneOnlyMode = prefs.getBoolean(AppProfileManager.PREF_HEADPHONE_ONLY, false)
+    }
+
+    val restoreCount by SettingsBackupManager.restoreCount.collectAsStateWithLifecycle()
+    LaunchedEffect(restoreCount) { loadSettings() }
 
     DisposableEffect(lifecycleOwner, prefs) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                isEnabled = AppProfileManager.isMonitoringEnabled(context)
-                isDeviceStateMemoryEnabled = prefs.getBoolean(DolbyConstants.PREF_DEVICE_STATE_MEMORY, false)
-                showToasts = prefs.getBoolean("app_profile_show_toasts", true)
-                headphoneOnlyMode = prefs.getBoolean("app_profile_headphone_only", false)
+                loadSettings()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -191,7 +201,7 @@ fun AppProfileSettingsCard(
                         shape = groupedCardShape(first = false, last = false),
                         onCheckedChange = { enabled ->
                             headphoneOnlyMode = enabled
-                            prefs.edit().putBoolean("app_profile_headphone_only", enabled).apply()
+                            prefs.edit().putBoolean(AppProfileManager.PREF_HEADPHONE_ONLY, enabled).apply()
                         }
                     )
 
@@ -203,7 +213,7 @@ fun AppProfileSettingsCard(
                         shape = groupedCardShape(first = false, last = true),
                         onCheckedChange = { show ->
                             showToasts = show
-                            prefs.edit().putBoolean("app_profile_show_toasts", show).apply()
+                            prefs.edit().putBoolean(AppProfileManager.PREF_SHOW_TOASTS, show).apply()
                         }
                     )
                 }

@@ -82,8 +82,10 @@ class AppProfileManager(private val context: Context) {
     companion object {
         private const val TAG = "AppProfileManager"
         private const val PREF_FILE_MAIN = "dolby_prefs"
-        private const val PREF_DEFAULTS_LOADED = "defaults_loaded"
+        internal const val PREF_DEFAULTS_LOADED = "defaults_loaded"
         const val PREF_MONITORING_ENABLED = "app_profile_monitoring_enabled"
+        const val PREF_HEADPHONE_ONLY = "app_profile_headphone_only"
+        const val PREF_SHOW_TOASTS = "app_profile_show_toasts"
 
         private val seedLock = Any()
 

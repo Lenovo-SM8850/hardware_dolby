@@ -11,9 +11,9 @@ import androidx.lifecycle.viewModelScope
 import org.lunaris.dolby.DolbyConstants
 import org.lunaris.dolby.R
 import org.lunaris.dolby.data.AppProfileManager
+import org.lunaris.dolby.data.SettingsBackupManager
 import org.lunaris.dolby.domain.models.AppProfileUiState
 import org.lunaris.dolby.utils.ToastHelper
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.cancelChildren
@@ -31,6 +31,9 @@ class AppProfileViewModel(application: Application) : AndroidViewModel(applicati
     init {
         DolbyConstants.dlog(TAG, "ViewModel initialized")
         loadApps()
+        viewModelScope.launch {
+            SettingsBackupManager.restoreCount.drop(1).collect { loadApps() }
+        }
     }
 
     fun loadApps() {
@@ -39,7 +42,7 @@ class AppProfileViewModel(application: Application) : AndroidViewModel(applicati
             return
         }
         
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(SettingsBackupManager.settingsDispatcher) {
             try {
                 _uiState.value = AppProfileUiState.Loading
                 val apps = appProfileManager.getInstalledApps()
@@ -47,7 +50,8 @@ class AppProfileViewModel(application: Application) : AndroidViewModel(applicati
                 
                 if (!isCleared) {
                     _uiState.value = AppProfileUiState.Success(
-                        apps = apps,
+                        // The profiles can have changed while the apps were loaded.
+                        apps = apps.map { it.copy(assignedProfile = appsWithProfiles[it.packageName] ?: -1) },
                         appsWithProfiles = appsWithProfiles
                     )
                 }
@@ -63,7 +67,7 @@ class AppProfileViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun setAppProfile(packageName: String, profile: Int) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(SettingsBackupManager.settingsDispatcher) {
             try {
                 if (profile == -1) {
                     appProfileManager.removeAppProfile(packageName)
@@ -84,7 +88,7 @@ class AppProfileViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun removeAppProfile(packageName: String) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(SettingsBackupManager.settingsDispatcher) {
             try {
                 appProfileManager.removeAppProfile(packageName)
                 ToastHelper.showToast(context, context.getString(R.string.app_profile_removed_toast))
@@ -96,7 +100,7 @@ class AppProfileViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun clearAllAppProfiles() {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(SettingsBackupManager.settingsDispatcher) {
             try {
                 appProfileManager.clearAllAppProfiles()
                 ToastHelper.showToast(context, context.getString(R.string.app_profiles_cleared_toast))

@@ -6,17 +6,23 @@
 package org.lunaris.dolby.ui.viewmodel
 
 import android.app.Application
+import android.net.Uri
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import org.lunaris.dolby.DolbyConstants
 import org.lunaris.dolby.R
 import org.lunaris.dolby.data.DolbyRepository
+import org.lunaris.dolby.data.InvalidBackupException
+import org.lunaris.dolby.data.SettingsBackupManager
 import org.lunaris.dolby.domain.models.*
+import org.lunaris.dolby.utils.ToastHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.cancelChildren
+import java.io.IOException
 
 class DolbyViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -25,6 +31,10 @@ class DolbyViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow<DolbyUiState>(DolbyUiState.Loading)
     val uiState: StateFlow<DolbyUiState> = _uiState.asStateFlow()
     val currentProfile: StateFlow<Int> = repository.currentProfile
+
+    private val backupManager = SettingsBackupManager(application)
+    private val _isBackupRunning = MutableStateFlow(false)
+    val isBackupRunning: StateFlow<Boolean> = _isBackupRunning.asStateFlow()
     
     private var speakerStateJob: Job? = null
     private var profileChangeJob: Job? = null
@@ -35,6 +45,9 @@ class DolbyViewModel(application: Application) : AndroidViewModel(application) {
         loadSettings()
         observeSpeakerState()
         observeProfileChanges()
+        viewModelScope.launch {
+            SettingsBackupManager.restoreCount.drop(1).collect { loadSettings() }
+        }
     }
     
     private fun observeSpeakerState() {
@@ -69,7 +82,7 @@ class DolbyViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(SettingsBackupManager.settingsDispatcher) {
             try {
                 val enabled = repository.getDolbyEnabled()
                 val profile = repository.getCurrentProfile()
@@ -115,7 +128,7 @@ class DolbyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setDolbyEnabled(enabled: Boolean) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(SettingsBackupManager.settingsDispatcher) {
             try {
                 repository.setDolbyEnabled(enabled)
                 loadSettings()
@@ -126,7 +139,7 @@ class DolbyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setProfile(profile: Int) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(SettingsBackupManager.settingsDispatcher) {
             try {
                 repository.setCurrentProfile(profile)
             } catch (e: Exception) {
@@ -136,7 +149,7 @@ class DolbyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setBassEnhancer(enabled: Boolean) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(SettingsBackupManager.settingsDispatcher) {
             try {
                 val profile = repository.getCurrentProfile()
                 repository.setBassEnhancerEnabled(profile, enabled)
@@ -148,7 +161,7 @@ class DolbyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setBassLevel(level: Int) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(SettingsBackupManager.settingsDispatcher) {
             try {
                 val profile = repository.getCurrentProfile()
                 repository.setBassLevel(profile, level)
@@ -171,7 +184,7 @@ class DolbyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setBassCurve(curve: Int) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(SettingsBackupManager.settingsDispatcher) {
             try {
                 val profile = repository.getCurrentProfile()
                 repository.setBassCurve(profile, curve)
@@ -183,7 +196,7 @@ class DolbyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setMidLevel(level: Int) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(SettingsBackupManager.settingsDispatcher) {
             try {
                 val profile = repository.getCurrentProfile()
                 repository.setMidLevel(profile, level)
@@ -206,7 +219,7 @@ class DolbyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setTrebleLevel(level: Int) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(SettingsBackupManager.settingsDispatcher) {
             try {
                 val profile = repository.getCurrentProfile()
                 repository.setTrebleLevel(profile, level)
@@ -229,7 +242,7 @@ class DolbyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setVolumeLeveler(enabled: Boolean) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(SettingsBackupManager.settingsDispatcher) {
             try {
                 val profile = repository.getCurrentProfile()
                 repository.setVolumeLevelerEnabled(profile, enabled)
@@ -241,7 +254,7 @@ class DolbyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setIeqPreset(preset: Int) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(SettingsBackupManager.settingsDispatcher) {
             try {
                 val profile = repository.getCurrentProfile()
                 repository.setIeqPreset(profile, preset)
@@ -253,7 +266,7 @@ class DolbyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setHeadphoneVirtualizer(enabled: Boolean) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(SettingsBackupManager.settingsDispatcher) {
             try {
                 val profile = repository.getCurrentProfile()
                 repository.setHeadphoneVirtualizerEnabled(profile, enabled)
@@ -265,7 +278,7 @@ class DolbyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setSpeakerVirtualizer(enabled: Boolean) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(SettingsBackupManager.settingsDispatcher) {
             try {
                 val profile = repository.getCurrentProfile()
                 repository.setSpeakerVirtualizerEnabled(profile, enabled)
@@ -277,7 +290,7 @@ class DolbyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setStereoWidening(amount: Int) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(SettingsBackupManager.settingsDispatcher) {
             try {
                 val profile = repository.getCurrentProfile()
                 repository.setStereoWideningAmount(profile, amount)
@@ -289,7 +302,7 @@ class DolbyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setDialogueEnhancer(enabled: Boolean) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(SettingsBackupManager.settingsDispatcher) {
             try {
                 val profile = repository.getCurrentProfile()
                 repository.setDialogueEnhancerEnabled(profile, enabled)
@@ -301,7 +314,7 @@ class DolbyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setDialogueEnhancerAmount(amount: Int) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(SettingsBackupManager.settingsDispatcher) {
             try {
                 val profile = repository.getCurrentProfile()
                 repository.setDialogueEnhancerAmount(profile, amount)
@@ -313,7 +326,7 @@ class DolbyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun resetAllProfiles() {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(SettingsBackupManager.settingsDispatcher) {
             try {
                 repository.resetAllProfiles()
                 loadSettings()
@@ -323,9 +336,58 @@ class DolbyViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun backUpSettings(uri: Uri) = runBackup {
+        val app = getApplication<Application>()
+        try {
+            val bytes = backupManager.backup()
+            // Truncates, as the picked file can be an older and longer backup.
+            val output = app.contentResolver.openOutputStream(uri, "wt")
+                ?: throw IOException("Cannot open file for writing")
+            output.use { it.write(bytes) }
+            app.getString(R.string.dolby_backup_success)
+        } catch (e: Exception) {
+            Log.e(TAG, "Backup failed", e)
+            app.getString(R.string.dolby_backup_failed)
+        }
+    }
+
+    fun restoreSettings(uri: Uri) = runBackup {
+        val app = getApplication<Application>()
+        try {
+            val input = app.contentResolver.openInputStream(uri)
+                ?: throw IOException("Cannot open file")
+            val skipped = input.use { backupManager.restore(it) }
+            if (skipped == 0) {
+                app.getString(R.string.dolby_restore_success)
+            } else {
+                app.resources.getQuantityString(R.plurals.dolby_restore_partial, skipped, skipped)
+            }
+        } catch (e: InvalidBackupException) {
+            Log.w(TAG, "Backup file refused", e)
+            app.getString(
+                if (e.newerVersion) R.string.dolby_restore_newer_version else R.string.dolby_restore_invalid_file
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Restore failed", e)
+            app.getString(R.string.dolby_restore_failed)
+        }
+    }
+
+    /** Runs [action], one at a time, and shows the message it returns. */
+    private fun runBackup(action: suspend () -> String) {
+        if (!_isBackupRunning.compareAndSet(expect = false, update = true)) return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                ToastHelper.showLongToast(getApplication(), action())
+            } finally {
+                _isBackupRunning.value = false
+            }
+        }
+    }
+
     fun updateSpeakerState() {
         if (!isCleared) {
-            viewModelScope.launch(Dispatchers.IO) {
+            viewModelScope.launch(SettingsBackupManager.settingsDispatcher) {
                 repository.updateSpeakerState()
             }
         }

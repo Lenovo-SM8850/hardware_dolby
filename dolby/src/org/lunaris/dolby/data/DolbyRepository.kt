@@ -44,8 +44,12 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
     private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
             DolbyConstants.PREF_ENABLE -> _enabled.value = getSavedDolbyEnabled()
-            DolbyConstants.PREF_PROFILE -> readSavedProfile()?.let { _currentProfile.value = it }
+            DolbyConstants.PREF_PROFILE -> _currentProfile.value = readSavedProfile() ?: DEFAULT_PROFILE
         }
+    }
+
+    private val presetsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        synchronized(presetCacheLock) { cachedPresets = null }
     }
 
     val stereoWideningSupported = context.resources.getBoolean(R.bool.dolby_stereo_widening_supported)
@@ -61,6 +65,7 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
             DolbyEffectHolder.acquire()
             _currentProfile.value = getCurrentProfile()
             defaultPrefs.registerOnSharedPreferenceChangeListener(preferenceListener)
+            presetsPrefs.registerOnSharedPreferenceChangeListener(presetsListener)
         } catch (e: Exception) {
             DolbyConstants.dlog(TAG, "Failed to create Dolby effect: ${e.message}")
             throw e
@@ -201,6 +206,38 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         val enabled = getSavedDolbyEnabled()
         dolbyEffect.dsOn = enabled
         return !enabled || restoreSavedProfileIfNeeded()
+    }
+
+    /**
+     * Writes [enabled], [profile] and the saved overrides of that profile to the effect after all
+     * profiles went back to the vendor values. Used when the saved settings were replaced as a whole.
+     */
+    internal fun applyReplacedState(enabled: Boolean, profile: Int?): Boolean = synchronized(stateLock) {
+        if (!checkEffect()) return false
+        if (writeReplacedState(enabled, profile)) return true
+        // As in applySavedState(), the old effect can still report control when it is dead.
+        try {
+            DolbyEffectHolder.recreate(dolbyEffect)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to recreate effect: ${e.message}")
+            return false
+        }
+        writeReplacedState(enabled, profile)
+    }
+
+    private fun writeReplacedState(enabled: Boolean, profile: Int?): Boolean {
+        return try {
+            val reset = context.resources.getStringArray(R.array.dolby_profile_values)
+                .all { dolbyEffect.resetProfileSpecificSettings(it.toInt()) }
+            if (!reset) return false
+            val active = profile ?: DEFAULT_PROFILE
+            dolbyEffect.dsOn = enabled
+            dolbyEffect.profile = active
+            restoreProfilePreset(active) && applyProfileSettings(active)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to apply replaced state: ${e.message}")
+            false
+        }
     }
 
     private fun checkIsOnSpeaker(): Boolean {
@@ -1024,6 +1061,7 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
             DolbyConstants.dlog(TAG, "Releasing repository resources")
             isReleased = true
             defaultPrefs.unregisterOnSharedPreferenceChangeListener(preferenceListener)
+            presetsPrefs.unregisterOnSharedPreferenceChangeListener(presetsListener)
             try {
                 DolbyEffectHolder.release()
             } catch (e: Exception) {
@@ -1038,6 +1076,9 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
 
     companion object {
         private const val TAG = "DolbyRepository"
+
+        /** The profile of the effect while none was selected. */
+        internal const val DEFAULT_PROFILE = 0
 
         // Held while the effect is written and the matching preference saved, so writes from
         // the repositories of the app, the services and the tile do not interleave.

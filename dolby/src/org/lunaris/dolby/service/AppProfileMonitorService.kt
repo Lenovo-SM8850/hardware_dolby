@@ -61,7 +61,7 @@ class AppProfileMonitorService : Service() {
         private fun onOutputDevicesChanged() {
             if (!isMonitoring) return
             val prefs = getSharedPreferences("dolby_prefs", Context.MODE_PRIVATE)
-            if (prefs.getBoolean("app_profile_headphone_only", false)) {
+            if (prefs.getBoolean(AppProfileManager.PREF_HEADPHONE_ONLY, false)) {
                 scheduleEvaluation()
             }
         }
@@ -77,7 +77,7 @@ class AppProfileMonitorService : Service() {
 
     private val headphoneOnlyListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         // Filtered by key: the evaluation writes other keys of this file itself.
-        if (isMonitoring && key == "app_profile_headphone_only") {
+        if (isMonitoring && key == AppProfileManager.PREF_HEADPHONE_ONLY) {
             scheduleEvaluation()
         }
     }
@@ -116,18 +116,19 @@ class AppProfileMonitorService : Service() {
         appProfileManager = AppProfileManager(this)
         dolbyRepository = DolbyRepository(this)
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        instance = this
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Also before a stop, so an app profile left by a killed or failed run is restored.
         recoverAppliedProfile()
         when (intent?.action) {
-            ACTION_START_MONITORING -> startMonitoring()
             ACTION_STOP_MONITORING -> {
                 stopMonitoring()
                 stopSelf(startId)
             }
             else -> {
+                // Also for a start: it can arrive after a restore turned monitoring off.
                 if (AppProfileManager.isMonitoringEnabled(this)) {
                     startMonitoring()
                 } else {
@@ -256,6 +257,24 @@ class AppProfileMonitorService : Service() {
     }
 
     private fun stopMonitoring() {
+        stopCallbacks()
+
+        if (appliedProfile >= 0) {
+            restoreOriginalProfile()
+        }
+        // A failed restore stays saved; the next start reloads it.
+        forgetState()
+    }
+
+    private fun forgetState() {
+        appliedPackage = null
+        appliedProfile = -1
+        originalProfile = -1
+        overriddenPackage = null
+        lastPackageName.set(null)
+    }
+
+    private fun stopCallbacks() {
         if (isMonitoring) {
             isMonitoring = false
             try {
@@ -276,16 +295,6 @@ class AppProfileMonitorService : Service() {
             
             DolbyConstants.dlog(TAG, "Stopped monitoring foreground app")
         }
-
-        if (appliedProfile >= 0) {
-            restoreOriginalProfile()
-        }
-        // A failed restore stays saved; the next start reloads it.
-        appliedPackage = null
-        appliedProfile = -1
-        originalProfile = -1
-        overriddenPackage = null
-        lastPackageName.set(null)
     }
 
     private fun isHeadphoneConnected(): Boolean {
@@ -392,7 +401,7 @@ class AppProfileMonitorService : Service() {
 
     private fun scheduleEvaluation() {
         val prefs = getSharedPreferences("dolby_prefs", Context.MODE_PRIVATE)
-        val headphoneOnlyMode = prefs.getBoolean("app_profile_headphone_only", false)
+        val headphoneOnlyMode = prefs.getBoolean(AppProfileManager.PREF_HEADPHONE_ONLY, false)
 
         // Without headphones, only an applied app profile is left to restore.
         if (headphoneOnlyMode && !isHeadphoneConnected() && appliedProfile < 0) {
@@ -412,7 +421,7 @@ class AppProfileMonitorService : Service() {
                         }
 
                         // Read again: the mode can be turned on while a switch is pending.
-                        if (prefs.getBoolean("app_profile_headphone_only", false) && !isHeadphoneConnected()) {
+                        if (prefs.getBoolean(AppProfileManager.PREF_HEADPHONE_ONLY, false) && !isHeadphoneConnected()) {
                             if (appliedProfile < 0) {
                                 DolbyConstants.dlog(TAG, "Headphones disconnected, aborting profile switch")
                             } else {
@@ -446,7 +455,7 @@ class AppProfileMonitorService : Service() {
                                 return@Runnable
                             }
 
-                            val showToasts = prefs.getBoolean("app_profile_show_toasts", true)
+                            val showToasts = prefs.getBoolean(AppProfileManager.PREF_SHOW_TOASTS, true)
                             val packageChanged = packageName != appliedPackage
                             DolbyConstants.dlog(TAG, "Switching to profile $assignedProfile for $packageName")
                             lastProfileChangeTime = System.currentTimeMillis()
@@ -547,6 +556,7 @@ class AppProfileMonitorService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        instance = null
         DolbyConstants.dlog(TAG, "Service destroyed")
         stopMonitoring()
         dolbyRepository.close()
@@ -563,6 +573,39 @@ class AppProfileMonitorService : Service() {
 
         const val ACTION_START_MONITORING = "org.lunaris.dolby.START_MONITORING"
         const val ACTION_STOP_MONITORING = "org.lunaris.dolby.STOP_MONITORING"
+
+        // The running service; set and read on the main thread.
+        private var instance: AppProfileMonitorService? = null
+
+        /** The user's profile while an app profile replaces it, else null. */
+        internal fun getReplacedProfile(context: Context): Int? {
+            val prefs = context.getSharedPreferences("dolby_prefs", Context.MODE_PRIVATE)
+            val original = prefs.getInt(PREF_ORIGINAL_PROFILE, -1)
+            val applied = prefs.getInt(PREF_APPLIED_PROFILE, -1)
+            if (original < 0 || applied < 0) return null
+            // A profile changed by hand since then is the user's own.
+            val current = prefs.getString(DolbyConstants.PREF_PROFILE, null)?.toIntOrNull()
+            return original.takeIf { current == applied || current == prefs.getInt(PREF_REPLACED_PROFILE, -1) }
+        }
+
+        /**
+         * Stops switching without restoring the original profile, as all saved settings are about
+         * to be replaced. Main thread only; [resumeAfterRestore] has to follow.
+         */
+        internal fun suspendForRestore() {
+            instance?.run {
+                stopCallbacks()
+                forgetState()
+            }
+        }
+
+        internal fun resumeAfterRestore(context: Context) {
+            if (AppProfileManager.isMonitoringEnabled(context)) {
+                startMonitoring(context)
+            } else if (instance != null) {
+                stopMonitoring(context)
+            }
+        }
 
         fun startMonitoring(context: Context) {
             val intent = Intent(context, AppProfileMonitorService::class.java).apply {

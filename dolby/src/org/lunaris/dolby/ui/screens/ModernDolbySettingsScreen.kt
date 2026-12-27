@@ -49,6 +49,8 @@ import androidx.navigation.NavController
 import org.lunaris.dolby.R
 import org.lunaris.dolby.domain.models.DolbyUiState
 import org.lunaris.dolby.ui.components.AppProfileSettingsCard
+import org.lunaris.dolby.ui.components.BackupRestoreActions
+import org.lunaris.dolby.ui.components.BackupRestoreCard
 import org.lunaris.dolby.ui.components.CreditsDialog
 import org.lunaris.dolby.ui.components.DolbyMainCard
 import org.lunaris.dolby.ui.components.DolbyPageHeading
@@ -59,6 +61,7 @@ import org.lunaris.dolby.ui.components.ModernConfirmDialog
 import org.lunaris.dolby.ui.components.ModernIeqSelector
 import org.lunaris.dolby.ui.components.ModernProfileSelector
 import org.lunaris.dolby.ui.components.NotificationListenerPermissionCard
+import org.lunaris.dolby.ui.components.rememberBackupRestoreActions
 import org.lunaris.dolby.ui.viewmodel.DolbyViewModel
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -76,6 +79,10 @@ fun ModernDolbySettingsScreen(
     }
     var showResetDialog by remember { mutableStateOf(false) }
     var showCreditsDialog by remember { mutableStateOf(false) }
+    val backupActions = rememberBackupRestoreActions(
+        onBackUp = { viewModel.backUpSettings(it) },
+        onRestore = { viewModel.restoreSettings(it) }
+    )
 
     Scaffold(
         topBar = {
@@ -135,6 +142,7 @@ fun ModernDolbySettingsScreen(
                         listState = listState,
                         viewModel = viewModel,
                         navController = navController,
+                        backupActions = backupActions,
                         bottomPadding = bottomPadding,
                         modifier = Modifier.padding(paddingValues)
                     )
@@ -183,6 +191,7 @@ private fun ModernDolbySettingsContent(
     listState: LazyListState,
     viewModel: DolbyViewModel,
     navController: NavController,
+    backupActions: BackupRestoreActions,
     bottomPadding: Dp,
     modifier: Modifier = Modifier
 ) {
@@ -275,6 +284,11 @@ private fun ModernDolbySettingsContent(
                     onManageClick = { navController.navigate(Screen.AppProfiles.route) }
                 )
             }
+        }
+
+        item(key = "backup_restore") {
+            val isBackupRunning by viewModel.isBackupRunning.collectAsStateWithLifecycle()
+            BackupRestoreCard(actions = backupActions, enabled = !isBackupRunning)
         }
     }
 }

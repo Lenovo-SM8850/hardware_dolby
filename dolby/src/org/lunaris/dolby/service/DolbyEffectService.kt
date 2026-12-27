@@ -99,6 +99,7 @@ class DolbyEffectService : Service() {
 
         audioManager.registerAudioDeviceCallback(audioDeviceCallback, handler)
         audioManager.registerAudioPlaybackCallback(playbackCallback, handler)
+        instance = this
         Log.d(TAG, "Dolby effect service created")
     }
 
@@ -203,6 +204,7 @@ class DolbyEffectService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        instance = null
         destroyed = true
         cancelApplyRetry()
         if (isDeviceStateMemoryEnabled) {
@@ -228,6 +230,29 @@ class DolbyEffectService : Service() {
             .setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
             .build()
+
+        // The running service; set and read on the main thread.
+        private var instance: DolbyEffectService? = null
+
+        /** Key of the output device whose state is active, null without one. Main thread only. */
+        internal fun getActiveDeviceKey(): String? = instance?.run {
+            previousActiveDevice?.let { deviceStateManager.deviceKey(it) }
+        }
+
+        /** Follows saved settings that were replaced as a whole. Main thread only. */
+        internal fun onSettingsReplaced(context: Context, enabled: Boolean) {
+            val service = instance
+            val prefs = context.getSharedPreferences("dolby_prefs", Context.MODE_PRIVATE)
+            if (!enabled && !prefs.getBoolean(DolbyConstants.PREF_DEVICE_STATE_MEMORY, false)) {
+                stop(context)
+            } else if (service == null) {
+                start(context)
+            } else {
+                service.cancelApplyRetry()
+                service.repository.updateSpeakerState()
+                service.applySavedStateOrRetry()
+            }
+        }
 
         fun start(context: Context) {
             val intent = Intent(context, DolbyEffectService::class.java)
