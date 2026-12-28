@@ -729,18 +729,37 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         }
     }
 
-    fun setEqualizerGains(profile: Int, bandGains: List<BandGain>, bandMode: BandMode) {
-        if (isReleased) return
+    fun setEqualizerGains(profile: Int, bandGains: List<BandGain>, bandMode: BandMode): Boolean {
+        if (isReleased) return false
         
-        try {
+        return try {
             checkEffect()
             val gains = serializeGains(bandGains, bandMode)
             dolbyEffect.setDapParameter(DsParam.GEQ_BAND_GAINS, gains, profile)
             val gainsString = gains.joinToString(",")
             getProfilePrefs(profile).edit().putString(DolbyConstants.PREF_PRESET, gainsString).apply()
+            true
         } catch (e: Exception) {
             DolbyConstants.dlog(TAG, "Error setting equalizer gains: ${e.message}")
+            false
         }
+    }
+
+    /**
+     * Replaces all gains with those of a preset. The bass, mid and treble levels are part of the
+     * replaced gains, so they return to 0; a later level change would otherwise subtract them.
+     */
+    fun applyPresetGains(profile: Int, bandGains: List<BandGain>, bandMode: BandMode) {
+        if (!setEqualizerGains(profile, bandGains, bandMode)) return
+
+        if (getBassLevel(profile) > 0) setBassEnhancerEnabled(profile, false)
+        setMidEnhancerEnabled(profile, false)
+        setTrebleEnhancerEnabled(profile, false)
+        getProfilePrefs(profile).edit()
+            .putInt(DolbyConstants.PREF_BASS_LEVEL, 0)
+            .putInt(DolbyConstants.PREF_MID_LEVEL, 0)
+            .putInt(DolbyConstants.PREF_TREBLE_LEVEL, 0)
+            .apply()
     }
 
     fun getPresetName(profile: Int): String {

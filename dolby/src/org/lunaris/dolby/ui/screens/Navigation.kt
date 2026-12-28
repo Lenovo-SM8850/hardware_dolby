@@ -86,8 +86,10 @@ fun MainPagerScreen(
     }
 
     LaunchedEffect(pagerState.settledPage) {
-        if (pagerState.settledPage == 1) {
-            equalizerViewModel.loadEqualizer()
+        when (pagerState.settledPage) {
+            1 -> equalizerViewModel.loadEqualizer()
+            // A preset applied on the equalizer page resets the levels shown here.
+            2 -> dolbyViewModel.loadSettings()
         }
     }
 
