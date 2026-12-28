@@ -60,6 +60,7 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Search
@@ -170,6 +171,7 @@ fun ModernEqualizerScreen(
     bottomPadding: Dp = 0.dp,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val dolbyEnabled by viewModel.dolbyEnabled.collectAsStateWithLifecycle()
     val scrollState = rememberScrollState()
     val showTitle by remember { derivedStateOf { scrollState.value > 72 } }
     val isScrolled by remember { derivedStateOf { scrollState.value > 8 } }
@@ -178,6 +180,13 @@ fun ModernEqualizerScreen(
     var showSaveDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(dolbyEnabled) {
+        if (!dolbyEnabled) {
+            showAutoEqDialog = false
+            showResetDialog = false
+        }
+    }
     var viewMode by remember { mutableStateOf(EqualizerViewMode.CURVE) }
 
     Scaffold(
@@ -203,6 +212,7 @@ fun ModernEqualizerScreen(
                     FilledTonalIconButton(
                         onClick = { showAutoEqDialog = true },
                         shapes = IconButtonDefaults.shapes(),
+                        enabled = dolbyEnabled,
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor = MaterialTheme.colorScheme.onSurface
@@ -252,7 +262,8 @@ fun ModernEqualizerScreen(
                                 onClick = {
                                     showActions = false
                                     showResetDialog = true
-                                }
+                                },
+                                enabled = dolbyEnabled,
                             )
                             if (canDelete) {
                                 ExpressiveMenuAction(
@@ -289,6 +300,7 @@ fun ModernEqualizerScreen(
                 is EqualizerUiState.Success -> {
                     ModernEqualizerContent(
                         state = state,
+                        dolbyEnabled = dolbyEnabled,
                         scrollState = scrollState,
                         viewModel = viewModel,
                         viewMode = viewMode,
@@ -368,6 +380,7 @@ fun ModernEqualizerScreen(
 @Composable
 private fun ModernEqualizerContent(
     state: EqualizerUiState.Success,
+    dolbyEnabled: Boolean,
     scrollState: ScrollState,
     viewModel: EqualizerViewModel,
     viewMode: EqualizerViewMode,
@@ -393,6 +406,25 @@ private fun ModernEqualizerContent(
             badgeText = "${state.currentPreset.name} · ${pluralStringResource(R.plurals.dolby_band_count, state.bandMode.bandCount, state.bandMode.bandCount)}",
             badgeIcon = Icons.Rounded.GraphicEq,
         )
+
+        if (!dolbyEnabled) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.extraLarge,
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                )
+            ) {
+                ExpressiveEmptyState(
+                    icon = Icons.Rounded.PowerSettingsNew,
+                    title = stringResource(R.string.dolby_disabled_title),
+                    subtitle = stringResource(R.string.dolby_disabled_equalizer_summary),
+                    actionLabel = stringResource(R.string.dolby_enable_action),
+                    onAction = { viewModel.enableDolby() }
+                )
+            }
+            return@Column
+        }
 
         ModernSettingsCard(
             title = stringResource(R.string.dolby_geq_preset),

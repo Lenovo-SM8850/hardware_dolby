@@ -92,11 +92,13 @@ fun ExpressiveMenuAction(
     index: Int,
     count: Int,
     onClick: () -> Unit,
-    color: Color = Color.Unspecified
+    color: Color = Color.Unspecified,
+    enabled: Boolean = true
 ) {
     DropdownMenuItem(
         text = { MenuLabel(text, icon, color) },
         shape = MenuDefaults.itemShape(index = index, count = count).shape,
+        enabled = enabled,
         onClick = onClick
     )
 }

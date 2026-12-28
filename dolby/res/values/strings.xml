@@ -304,6 +304,7 @@
     <string name="dolby_output_headphones">Headphones</string>
     <string name="dolby_disabled_title">Dolby Atmos is off</string>
     <string name="dolby_disabled_advanced_summary">Turn on Dolby Atmos to customize audio tuning, volume leveler, and spatial sound.</string>
+    <string name="dolby_disabled_equalizer_summary">Turn on Dolby Atmos to use the equalizer.</string>
     <string name="dolby_enable_action">Turn on Dolby Atmos</string>
     <string name="dolby_surround_virtualizer">Surround virtualizer</string>
     <string name="dolby_back">Back</string>

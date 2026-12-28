@@ -33,6 +33,7 @@ class EqualizerViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val _uiState = MutableStateFlow<EqualizerUiState>(EqualizerUiState.Loading)
     val uiState: StateFlow<EqualizerUiState> = _uiState.asStateFlow()
+    val dolbyEnabled: StateFlow<Boolean> = repository.enabled
 
     @Volatile private var currentProfile = 0
     @Volatile private var currentBandMode = BandMode.TEN_BAND
@@ -87,6 +88,12 @@ class EqualizerViewModel(application: Application) : AndroidViewModel(applicatio
                     loadEqualizer()
                 }
             }
+        }
+    }
+
+    fun enableDolby() {
+        viewModelScope.launch(SettingsBackupManager.settingsDispatcher) {
+            repository.setDolbyEnabled(true)
         }
     }
 
@@ -166,6 +173,8 @@ class EqualizerViewModel(application: Application) : AndroidViewModel(applicatio
                 val profile = autoEqRepository.getProfile(entry.id)
                 // Settings restored during the download are not to be changed by it.
                 if (restoreCount != SettingsBackupManager.restoreCount.value) return@launch
+                // Dolby can be turned off during the download.
+                if (!repository.enabled.value) return@launch
 
                 if (profile != null) {
                     prefs.edit().putString("last_applied_id", entry.id).commit()
@@ -197,6 +206,7 @@ class EqualizerViewModel(application: Application) : AndroidViewModel(applicatio
 
         viewModelScope.launch(SettingsBackupManager.settingsDispatcher) {
             if (restoreCount != SettingsBackupManager.restoreCount.value) return@launch
+            if (!repository.enabled.value) return@launch
             try {
                 val parsedAutoEq = parseAutoEqString(autoEqString)
                 if (parsedAutoEq.isEmpty()) {
