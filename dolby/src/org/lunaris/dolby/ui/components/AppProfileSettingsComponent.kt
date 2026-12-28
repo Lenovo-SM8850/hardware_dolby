@@ -8,15 +8,12 @@
 package org.lunaris.dolby.ui.components
 
 import android.content.Context
-import android.content.Intent
-import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,19 +30,14 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -57,7 +49,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -91,7 +82,6 @@ fun AppProfileSettingsCard(
     var headphoneOnlyMode by remember {
         mutableStateOf(prefs.getBoolean(AppProfileManager.PREF_HEADPHONE_ONLY, false))
     }
-    var showPermissionDialog by remember { mutableStateOf(false) }
 
     fun loadSettings() {
         isEnabled = AppProfileManager.isMonitoringEnabled(context)
@@ -132,20 +122,16 @@ fun AppProfileSettingsCard(
                 icon = Icons.Rounded.AutoMode,
                 shape = groupedCardShape(first = true, last = !isEnabled),
                 onCheckedChange = { enabled ->
-                    if (enabled && !hasUsageStatsPermission(context)) {
-                        showPermissionDialog = true
-                    } else {
-                        if (enabled && isDeviceStateMemoryEnabled) {
-                            return@ModernSettingSwitch
-                        }
-                        isEnabled = enabled
-                        prefs.edit().putBoolean(AppProfileManager.PREF_MONITORING_ENABLED, enabled).apply()
+                    if (enabled && isDeviceStateMemoryEnabled) {
+                        return@ModernSettingSwitch
+                    }
+                    isEnabled = enabled
+                    prefs.edit().putBoolean(AppProfileManager.PREF_MONITORING_ENABLED, enabled).apply()
 
-                        if (enabled) {
-                            AppProfileMonitorService.startMonitoring(context)
-                        } else {
-                            AppProfileMonitorService.stopMonitoring(context)
-                        }
+                    if (enabled) {
+                        AppProfileMonitorService.startMonitoring(context)
+                    } else {
+                        AppProfileMonitorService.stopMonitoring(context)
                     }
                 }
             )
@@ -294,86 +280,4 @@ fun AppProfileSettingsCard(
             }
         }
     }
-
-    if (showPermissionDialog) {
-        AlertDialog(
-            onDismissRequest = { showPermissionDialog = false },
-            icon = {
-                Surface(
-                    modifier = Modifier.size(60.dp),
-                    shape = MaterialShapes.Cookie9Sided.toShape(),
-                    color = MaterialTheme.colorScheme.primaryContainer
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.Security,
-                            contentDescription = null,
-                            modifier = Modifier.size(28.dp),
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
-                }
-            },
-            title = {
-                Text(
-                    text = stringResource(R.string.app_profiles_permission_required),
-                    style = MaterialTheme.typography.headlineSmallEmphasized,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center
-                )
-            },
-            text = {
-                Text(
-                    text = stringResource(R.string.app_profiles_permission_required_details),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
-                        context.startActivity(intent)
-                        showPermissionDialog = false
-                    },
-                    shapes = ButtonDefaults.shapes(),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    )
-                ) {
-                    Text(
-                        text = stringResource(R.string.app_profiles_grant_permission),
-                        style = MaterialTheme.typography.labelLargeEmphasized
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { showPermissionDialog = false },
-                    shapes = ButtonDefaults.shapes(),
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                ) {
-                    Text(stringResource(R.string.cancel))
-                }
-            },
-            shape = MaterialTheme.shapes.extraLarge,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            titleContentColor = MaterialTheme.colorScheme.onSurface,
-            textContentColor = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-private fun hasUsageStatsPermission(context: Context): Boolean {
-    val appOpsManager = context.getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager
-    val mode = appOpsManager.checkOpNoThrow(
-        "android:get_usage_stats",
-        android.os.Process.myUid(),
-        context.packageName
-    )
-    return mode == android.app.AppOpsManager.MODE_ALLOWED
 }
