@@ -121,9 +121,6 @@
     <string name="app_profiles_assigned">اختصاص یافته: %1$s</string>
     <string name="app_profiles_headphone_only">حالت فقط هدفون/بلوتوث</string>
     <string name="app_profiles_headphone_only_description">فقط زمانی که هدفون یا دستگاه‌های صوتی بلوتوث متصل هستند، پروفایل‌ها را تغییر بده</string>
-    <string name="app_profiles_permission_required">مجوز مورد نیاز است</string>
-    <string name="app_profiles_permission_required_details">برای تغییر خودکار پروفایل‌ها بر اساس برنامه فعال، لطفاً در صفحه بعدی مجوز دسترسی به استفاده را اعطا کنید.</string>
-    <string name="app_profiles_grant_permission">اعطای مجوز</string>
     <string name="app_profiles_search_placeholder">جستجوی برنامه‌ها...</string>
     <string name="app_profiles_no_apps_found">هیچ برنامه‌ای یافت نشد</string>
     <string name="app_profiles_retry">تلاش مجدد</string>
@@ -149,7 +146,6 @@
     <string name="notification_access_required">دسترسی به اعلان‌ها مورد نیاز است</string>
     <string name="notification_access_required_desc">برای اجرای دالبی اتموس در پس‌زمینه و امکان تغییر خودکار پروفایل، دسترسی به اعلان‌ها را فعال کنید.</string>
     <string name="enable_notification_access">فعال‌سازی دسترسی به اعلان‌ها</string>
-    <string name="enable_notification_access_desc">برای اجرای دالبی اتموس در پس‌زمینه و امکان تغییر خودکار پروفایل، دسترسی به اعلان‌ها را فعال کنید.</string>
     <string name="notification_access_permission_details">این مجوز به دالبی اتموس اجازه می‌دهد:\n\n• به‌طور مداوم در پس‌زمینه اجرا شود\n• پروفایل‌های صوتی را به‌طور خودکار تغییر دهد\n• برنامه‌های پیش‌زمینه را نظارت کند\n\nاعلان‌های شما خوانده یا تغییر داده نخواهند شد.</string>
     <string name="open_settings">باز کردن تنظیمات</string>
     <string name="cancel">لغو</string>

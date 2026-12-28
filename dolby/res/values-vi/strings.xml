@@ -131,9 +131,6 @@
     <string name="app_profiles_assigned">Đã gán: %1$s</string>
     <string name="app_profiles_headphone_only">Chỉ dành cho tai nghe/Bluetooth</string>
     <string name="app_profiles_headphone_only_description">Chỉ chuyển đổi cấu hình khi tai nghe hoặc thiết bị âm thanh Bluetooth được kết nối</string>
-    <string name="app_profiles_permission_required">Yêu cầu quyền</string>
-    <string name="app_profiles_permission_required_details">Để tự động chuyển đổi cấu hình dựa trên ứng dụng đang hoạt động, hãy cấp quyền Truy cập thông tin sử dụng ở màn hình tiếp theo.</string>
-    <string name="app_profiles_grant_permission">Cấp quyền</string>
     <string name="app_profiles_search_placeholder">Tìm kiếm ứng dụng...</string>
     <string name="app_profiles_no_apps_found">Không tìm thấy ứng dụng</string>
     <string name="app_profiles_retry">Thử lại</string>
@@ -159,7 +156,6 @@
     <string name="notification_access_required">Yêu cầu quyền truy cập thông báo</string>
     <string name="notification_access_required_desc">Bật quyền truy cập thông báo để Dolby Atmos hoạt động liên tục trong nền và cho phép tự động chuyển đổi cấu hình.</string>
     <string name="enable_notification_access">Bật quyền truy cập thông báo</string>
-    <string name="enable_notification_access_desc">Bật quyền truy cập thông báo để Dolby Atmos hoạt động liên tục trong nền và cho phép tự động chuyển đổi cấu hình.</string>
     <string name="notification_access_permission_details">Quyền này cho phép Dolby Atmos:\n\n• Chạy liên tục trong nền\n• Tự động chuyển đổi cấu hình âm thanh\n• Theo dõi ứng dụng đang hoạt động\n\nThông báo của bạn sẽ không được đọc hoặc chỉnh sửa.</string>
     <string name="open_settings">Mở Cài đặt</string>
     <string name="cancel">Hủy</string>

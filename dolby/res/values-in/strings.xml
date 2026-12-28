@@ -134,9 +134,6 @@
     <string name="app_profiles_assigned">Ditetapkan: %1$s</string>
     <string name="app_profiles_headphone_only">Mode headphone/Bluetooth saja</string>
     <string name="app_profiles_headphone_only_description">Profil hanya akan diganti saat headphone atau perangkat audio Bluetooth tersambung</string>
-    <string name="app_profiles_permission_required">Izin diperlukan</string>
-    <string name="app_profiles_permission_required_details">Untuk mengganti profil secara otomatis berdasarkan aplikasi aktif, harap berikan izin Akses Penggunaan pada layar berikutnya.</string>
-    <string name="app_profiles_grant_permission">Berikan izin</string>
     <string name="app_profiles_search_placeholder">Cari aplikasi...</string>
     <string name="app_profiles_no_apps_found">Aplikasi tidak ditemukan</string>
     <string name="app_profiles_retry">Coba lagi</string>
@@ -162,7 +159,6 @@
     <string name="notification_access_required">Akses notifikasi diperlukan</string>
     <string name="notification_access_required_desc">Aktifkan akses notifikasi agar Dolby Atmos tetap berjalan di latar belakang dan dapat mengganti profil secara otomatis.</string>
     <string name="enable_notification_access">Aktifkan akses notifikasi</string>
-    <string name="enable_notification_access_desc">Aktifkan akses notifikasi agar Dolby Atmos tetap berjalan di latar belakang dan dapat mengganti profil secara otomatis.</string>
     <string name="notification_access_permission_details">Izin ini memungkinkan Dolby Atmos untuk:\n\n• Berjalan terus di latar belakang\n• Mengganti profil audio secara otomatis\n• Memantau aplikasi yang aktif\n\nNotifikasi Anda tidak akan dibaca atau diubah.</string>
     <string name="open_settings">Buka setelan</string>
     <string name="cancel">Batal</string>

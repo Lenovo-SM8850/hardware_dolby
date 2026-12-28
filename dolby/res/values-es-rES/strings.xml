@@ -121,9 +121,6 @@
     <string name="app_profiles_assigned">Asignado: %1$s</string>
     <string name="app_profiles_headphone_only">Modo solo auriculares/BT</string>
     <string name="app_profiles_headphone_only_description">Cambiar perfiles solo cuando haya auriculares o dispositivos de audio Bluetooth conectados</string>
-    <string name="app_profiles_permission_required">Permiso requerido</string>
-    <string name="app_profiles_permission_required_details">Para cambiar automáticamente los perfiles según la aplicación activa, concede el permiso de acceso al uso en la siguiente pantalla.</string>
-    <string name="app_profiles_grant_permission">Conceder permiso</string>
     <string name="app_profiles_search_placeholder">Buscar aplicaciones…</string>
     <string name="app_profiles_no_apps_found">No se encontraron aplicaciones</string>
     <string name="app_profiles_retry">Reintentar</string>
@@ -149,7 +146,6 @@
     <string name="notification_access_required">Acceso a notificaciones requerido</string>
     <string name="notification_access_required_desc">Habilita el acceso a notificaciones para mantener Dolby Atmos en segundo plano y permitir el cambio automático de perfiles.</string>
     <string name="enable_notification_access">Habilitar acceso a notificaciones</string>
-    <string name="enable_notification_access_desc">Habilita el acceso a notificaciones para mantener Dolby Atmos en segundo plano y permitir el cambio automático de perfiles.</string>
     <string name="notification_access_permission_details">Este permiso permite a Dolby Atmos:\n\n• Ejecutarse continuamente en segundo plano\n• Cambiar automáticamente los perfiles de audio\n• Supervisar las aplicaciones en primer plano\n\nTus notificaciones no se leerán ni modificarán.</string>
     <string name="open_settings">Abrir ajustes</string>
     <string name="cancel">Cancelar</string>

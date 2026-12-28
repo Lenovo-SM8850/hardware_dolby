@@ -122,9 +122,6 @@
     <string name="app_profiles_assigned">Przypisany: %1$s</string>
     <string name="app_profiles_headphone_only">Tylko tryb słuchawki/BT</string>
     <string name="app_profiles_headphone_only_description">Profile będą przełączane tylko po podłączeniu słuchawek lub urządzenia Bluetooth</string>
-    <string name="app_profiles_permission_required">Wymagane uprawnienie</string>
-    <string name="app_profiles_permission_required_details">Aby automatycznie przełączać profile w zależności od aktywnej aplikacji, przyznaj uprawnienie dostępu do danych o użyciu na następnym ekranie.</string>
-    <string name="app_profiles_grant_permission">Przyznaj uprawnienie</string>
     <string name="app_profiles_search_placeholder">Szukaj aplikacji...</string>
     <string name="app_profiles_no_apps_found">Nie znaleziono aplikacji</string>
     <string name="app_profiles_retry">Spróbuj ponownie</string>
@@ -150,7 +147,6 @@
     <string name="notification_access_required">Wymagany dostęp do powiadomień</string>
     <string name="notification_access_required_desc">Włącz dostęp do powiadomień, aby Dolby Atmos działał w tle i umożliwić automatyczne przełączanie profili.</string>
     <string name="enable_notification_access">Włącz dostęp do powiadomień</string>
-    <string name="enable_notification_access_desc">Włącz dostęp do powiadomień, aby Dolby Atmos działał w tle i umożliwić automatyczne przełączanie profili.</string>
     <string name="notification_access_permission_details">To uprawnienie pozwala Dolby Atmos na:\n\n• Ciągłe działanie w tle\n• Automatyczne przełączanie profili dźwięku\n• Monitorowanie aplikacji na pierwszym planie\n\nTwoje powiadomienia nie będą odczytywane ani modyfikowane.</string>
     <string name="open_settings">Otwórz ustawienia</string>
     <string name="cancel">Anuluj</string>

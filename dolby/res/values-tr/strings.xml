@@ -121,9 +121,6 @@
     <string name="app_profiles_assigned">Atanmış: %1$s</string>
     <string name="app_profiles_headphone_only">Kulaklık/sadece bluetooth modu</string>
     <string name="app_profiles_headphone_only_description">Sadece kulaklık veya herhangi bir Bluetooth aygıtı bağlı iken profil değiştir</string>
-    <string name="app_profiles_permission_required">İzin gerekli</string>
-    <string name="app_profiles_permission_required_details">Otomatik olarak açık uygulama üzerinde profil değiştirebilmek için sonraki ekranda uygulama kullanım verisi erişimine izin verin.</string>
-    <string name="app_profiles_grant_permission">Yetki ver</string>
     <string name="app_profiles_search_placeholder">Uygulama ara...</string>
     <string name="app_profiles_no_apps_found">Uygulama bulunamadı</string>
     <string name="app_profiles_retry">Yeniden dene</string>
@@ -149,7 +146,6 @@
     <string name="notification_access_required">Bildirim izni gerekli</string>
     <string name="notification_access_required_desc">Dolby Atmos\'un arkaplanda çalışabilmesi ve otomatik profil değişimi için bildirim erişimine izin verin.</string>
     <string name="enable_notification_access">Bildirim izni ver</string>
-    <string name="enable_notification_access_desc">Dolby Atmos\'un arkaplanda çalışabilmesi ve otomatik profil değişimi için bildirim erişimine izin verin.</string>
     <string name="notification_access_permission_details">Bu izin Dolby Atmos\'un:\n\n• Sürekli olarak arkaplanda çalışmasına\n• Otomatik olarak profil arasında geçişlere\n• Uygulama içi sesleri dinlemeye\n\nİzin verir.\nBildirimler okunmaz veya değiştirilmez.</string>
     <string name="open_settings">Ayarları aç</string>
     <string name="cancel">İptal et</string>
