@@ -90,6 +90,16 @@ class DolbyEffectService : Service() {
         }
     }
 
+    // The effect of the old audio server is gone. Playback that was active then may not be
+    // reported as started again, so do not wait for that.
+    private val audioServerCallback = object : AudioManager.AudioServerStateCallback() {
+        override fun onAudioServerUp() {
+            Log.i(TAG, "Audio server restarted, applying saved state")
+            cancelApplyRetry()
+            applySavedStateOrRetry()
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         repository = DolbyRepository(this)
@@ -99,6 +109,7 @@ class DolbyEffectService : Service() {
 
         audioManager.registerAudioDeviceCallback(audioDeviceCallback, handler)
         audioManager.registerAudioPlaybackCallback(playbackCallback, handler)
+        audioManager.setAudioServerStateCallback(mainExecutor, audioServerCallback)
         instance = this
         Log.d(TAG, "Dolby effect service created")
     }
@@ -215,6 +226,7 @@ class DolbyEffectService : Service() {
         }
         audioManager.unregisterAudioDeviceCallback(audioDeviceCallback)
         audioManager.unregisterAudioPlaybackCallback(playbackCallback)
+        audioManager.clearAudioServerStateCallback()
         repository.close()
         handler.removeCallbacksAndMessages(null)
         Log.d(TAG, "Dolby effect service destroyed")
